@@ -1,4 +1,13 @@
-import React, { useMemo, useState } from 'react';
+import { Badge } from '@/src/components/Badge';
+import { ProfileFormModal } from '@/src/components/ProfileFormModal';
+import { useApp } from '@/src/context/AppContext';
+import { useAppTheme } from '@/src/context/ThemeContext';
+import { Radii, Spacing } from '@/src/theme/tokens';
+import type { ApplicantProfile } from '@/src/types';
+import { maskPan } from '@/src/utils/validators';
+import { Ionicons } from '@expo/vector-icons';
+import { router } from 'expo-router';
+import { useMemo, useState } from 'react';
 import {
   Alert,
   FlatList,
@@ -9,15 +18,6 @@ import {
   Text,
   View,
 } from 'react-native';
-import { router } from 'expo-router';
-import { Ionicons } from '@expo/vector-icons';
-import { Badge } from '@/src/components/Badge';
-import { ProfileFormModal } from '@/src/components/ProfileFormModal';
-import { useApp } from '@/src/context/AppContext';
-import { useAppTheme } from '@/src/context/ThemeContext';
-import { Radii, Spacing } from '@/src/theme/tokens';
-import type { ApplicantProfile } from '@/src/types';
-import { maskPan } from '@/src/utils/validators';
 
 export default function ProfilesScreen() {
   const { colors } = useAppTheme();
