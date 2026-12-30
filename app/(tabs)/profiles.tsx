@@ -438,10 +438,10 @@ export default function ProfilesScreen() {
                 <Ionicons name="log-out-outline" size={21} color={colors.danger} />
                 <View style={{ flex: 1 }}>
                   <Text style={[styles.settingLabel, { color: colors.danger }]}>
-                    Clear local data
+                    Log Out
                   </Text>
                   <Text style={[styles.settingSub, { color: colors.textMuted }]}>
-                    Delete profiles, watchlist and results
+                    Sign out and clear local session on this device
                   </Text>
                 </View>
                 <Ionicons name="chevron-forward" size={18} color={colors.danger} />

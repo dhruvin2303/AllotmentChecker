@@ -190,7 +190,7 @@ export default function HomeScreen() {
       {/* Top Header matching screenshot */}
       <View style={[styles.topHeader, { backgroundColor: colors.tabBar }]}>
         <Text style={[styles.headerTitle, { color: colors.text }]} numberOfLines={1}>
-          {displayName ? `Hey, ${displayName}!` : 'IPO Bar'}
+          Hey, {displayName || 'Dhruvin'}!!
         </Text>
         <View style={styles.headerActions}>
           <Pressable
@@ -220,14 +220,6 @@ export default function HomeScreen() {
           </Pressable>
         </View>
       </View>
-
-      <Pressable
-        onPress={() => router.navigate({ pathname: '/(tabs)/allotment', params: { section: 'check' } })}
-        style={{ backgroundColor: colors.primary, marginHorizontal: 16, marginVertical: 6,
-          borderRadius: 12, padding: 12, alignItems: 'center' }}
-      >
-        <Text style={{ color: colors.primaryText, fontWeight: '800' }}>Check my IPO allotment</Text>
-      </Pressable>
 
       {/* Optional collapsible Search bar */}
       {searchOpen ? (

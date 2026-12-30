@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   KeyboardAvoidingView,
   Modal,
@@ -14,7 +14,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAppTheme } from '@/src/context/ThemeContext';
 import { Radii, Spacing } from '@/src/theme/tokens';
-import type { ApplicantProfile, DematType } from '@/src/types';
+import type { ApplicantProfile } from '@/src/types';
 import { isValidPan, normalizePan } from '@/src/utils/validators';
 
 interface ProfileFormModalProps {
@@ -24,13 +24,7 @@ interface ProfileFormModalProps {
   onSave: (data: Omit<ApplicantProfile, 'id' | 'createdAt' | 'updatedAt'>) => void;
 }
 
-const DEMAT_OPTIONS: DematType[] = ['CDSL', 'NSDL', 'Not Set'];
-
-export function ProfileFormModal(props: ProfileFormModalProps) {
-  return props.visible ? <Form {...props} /> : null;
-}
-
-function Form({
+export function ProfileFormModal({
   visible,
   editingProfile,
   onClose,
@@ -38,11 +32,22 @@ function Form({
 }: ProfileFormModalProps) {
   const { colors, isDark } = useAppTheme();
   const insets = useSafeAreaInsets();
-  const [fullName, setFullName] = useState(editingProfile?.fullName || editingProfile?.label || '');
-  const [pan, setPan] = useState(editingProfile?.pan ?? '');
-  const [dematType, setDematType] = useState<DematType>(editingProfile?.dematType ?? 'CDSL');
-  const [dpClientId, setDpClientId] = useState(editingProfile?.dpClientId ?? '');
+  const [fullName, setFullName] = useState('');
+  const [pan, setPan] = useState('');
   const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!visible) return;
+    if (editingProfile) {
+      setFullName(editingProfile.fullName || editingProfile.label);
+      setPan(editingProfile.pan);
+    } else {
+      setFullName('');
+      setPan('');
+    }
+    setError(null);
+  }, [editingProfile, visible]);
+
   const handleSubmit = () => {
     const cleanName = fullName.trim();
     const cleanPan = normalizePan(pan);
@@ -54,18 +59,12 @@ function Form({
       setError('Enter a valid 10-character PAN (format: ABCDE1234F).');
       return;
     }
-    const account = dpClientId.trim().toUpperCase();
-    if (account && ((dematType === 'CDSL' && !/^\d{16}$/.test(account)) ||
-      (dematType === 'NSDL' && !/^IN\d{14}$/.test(account)))) {
-      setError(dematType === 'CDSL' ? 'Enter the 16-digit Demat ID.' : 'Enter IN followed by 14 digits.');
-      return;
-    }
     onSave({
       label: cleanName,
       fullName: cleanName,
       pan: cleanPan,
-      dematType,
-      dpClientId: account || undefined,
+      dematType: editingProfile?.dematType ?? 'Not Set',
+      dpClientId: editingProfile?.dpClientId,
       applicationNumber: editingProfile?.applicationNumber,
       brokerNote: editingProfile?.brokerNote,
     });
@@ -217,69 +216,6 @@ function Form({
                   </Text>
                 ) : null}
               </View>
-
-              {/* Box 3: Demat Type */}
-              <View style={styles.fieldGroup}>
-                <Text style={[styles.label, { color: colors.textSecondary }]}>Demat Type</Text>
-                <View style={styles.chipRow}>
-                  {DEMAT_OPTIONS.map((option) => {
-                    const selected = dematType === option;
-                    return (
-                      <Pressable
-                        key={option}
-                        onPress={() => {
-                          setDematType(option);
-                          if (error) setError(null);
-                        }}
-                        style={[
-                          styles.chip,
-                          {
-                            backgroundColor: selected
-                              ? colors.primary
-                              : colors.surfaceSubtle,
-                            borderColor: selected ? colors.primary : colors.border,
-                          },
-                        ]}
-                      >
-                        <Text
-                          style={[
-                            styles.chipText,
-                            { color: selected ? colors.primaryText : colors.textSecondary },
-                          ]}
-                        >
-                          {option}
-                        </Text>
-                      </Pressable>
-                    );
-                  })}
-                </View>
-              </View>
-
-              {/* Box 4: Full Demat ID */}
-              <View style={styles.fieldGroup}>
-                <Text style={[styles.label, { color: colors.textSecondary }]}>
-                  Full Demat ID (optional)
-                </Text>
-                <TextInput
-                  value={dpClientId}
-                  onChangeText={(t) => {
-                    setDpClientId(t);
-                    if (error) setError(null);
-                  }}
-                  placeholder={dematType === 'NSDL' ? 'IN300XXX12345678' : '12081600XXXXXXXX'}
-                  placeholderTextColor={colors.textMuted}
-                  autoCapitalize="characters"
-                  autoCorrect={false}
-                  style={[
-                    styles.input,
-                    {
-                      backgroundColor: colors.surfaceSubtle,
-                      borderColor: colors.border,
-                      color: colors.text,
-                    },
-                  ]}
-                />
-              </View>
             </View>
           </ScrollView>
 
@@ -397,41 +333,15 @@ const styles = StyleSheet.create({
       default: 'monospace',
     }),
   },
-  chipRow: {
-    flexDirection: 'row',
-    gap: Spacing.sm,
-  },
-  chip: {
-    paddingHorizontal: 14,
-    paddingVertical: 9,
-    borderRadius: Radii.pill,
-    borderWidth: 1,
-  },
-  chipText: {
-    fontSize: 13,
-    fontWeight: '600',
-  },
   helper: {
     fontSize: 12,
     fontWeight: '600',
   },
   footer: {
     flexDirection: 'row',
-    gap: Spacing.md,
     paddingHorizontal: Spacing.lg,
     paddingTop: Spacing.lg,
     borderTopWidth: 1,
-  },
-  secondaryBtn: {
-    flex: 1,
-    paddingVertical: 14,
-    borderRadius: Radii.md,
-    borderWidth: 1,
-    alignItems: 'center',
-  },
-  secondaryBtnText: {
-    fontSize: 15,
-    fontWeight: '600',
   },
   primaryBtn: {
     flex: 1,
