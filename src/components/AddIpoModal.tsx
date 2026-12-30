@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useState } from 'react';
 import {
   KeyboardAvoidingView,
   Modal,
@@ -11,59 +11,39 @@ import {
   View,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { ISSUER_REGISTRARS } from '@/src/data/registrars';
+import { REGISTRAR_LIST } from '@/src/data/registrars';
 import { useAppTheme } from '@/src/context/ThemeContext';
 import { Radii, Spacing } from '@/src/theme/tokens';
 import type { IpoCategory, IpoItem, IpoStatus, RegistrarId } from '@/src/types';
-import { isValidIsoDate, parseSafeHttpUrl } from '@/src/utils/validators';
+import { isValidIsoDate } from '@/src/utils/validators';
 
 interface AddIpoModalProps {
   visible: boolean;
   onClose: () => void;
-  onAdd: (input: Omit<IpoItem, 'id' | 'createdAt' | 'isCustom' | 'isSample'>) => void;
+  onAdd: (input: Omit<IpoItem, 'id' | 'createdAt' | 'isCustom'>) => void;
 }
 
-function defaultIsoDate(daysOffset = 0): string {
-  const d = new Date();
-  d.setDate(d.getDate() + daysOffset);
-  const y = d.getFullYear();
-  const m = `${d.getMonth() + 1}`.padStart(2, '0');
-  const day = `${d.getDate()}`.padStart(2, '0');
-  return `${y}-${m}-${day}`;
+export function AddIpoModal(props: AddIpoModalProps) {
+  return props.visible ? <Form {...props} /> : null;
 }
 
-export function AddIpoModal({ visible, onClose, onAdd }: AddIpoModalProps) {
+function Form({ visible, onClose, onAdd }: AddIpoModalProps) {
   const { colors } = useAppTheme();
   const [companyName, setCompanyName] = useState('');
   const [symbol, setSymbol] = useState('');
   const [category, setCategory] = useState<IpoCategory>('Mainboard');
-  const [registrarId, setRegistrarId] = useState<RegistrarId>('mufg_intime');
+  const [registrarId, setRegistrarId] = useState<RegistrarId>('bse');
   const [status, setStatus] = useState<IpoStatus>('awaiting');
   const [priceBand, setPriceBand] = useState('');
+  const [minimum, setMinimum] = useState('');
   const [lotSize, setLotSize] = useState('');
   const [issueSize, setIssueSize] = useState('');
-  const [allotmentDate, setAllotmentDate] = useState(defaultIsoDate(1));
-  const [listingDate, setListingDate] = useState(defaultIsoDate(3));
-  const [customRegistrarUrl, setCustomRegistrarUrl] = useState('');
+  const [allotmentDate, setAllotmentDate] = useState('');
+  const [openDate, setOpenDate] = useState('');
+  const [closeDate, setCloseDate] = useState('');
+  const [listingDate, setListingDate] = useState('');
   const [notes, setNotes] = useState('');
   const [error, setError] = useState<string | null>(null);
-
-  useEffect(() => {
-    if (!visible) return;
-    setCompanyName('');
-    setSymbol('');
-    setCategory('Mainboard');
-    setRegistrarId('mufg_intime');
-    setStatus('awaiting');
-    setPriceBand('');
-    setLotSize('');
-    setIssueSize('');
-    setAllotmentDate(defaultIsoDate(1));
-    setListingDate(defaultIsoDate(3));
-    setCustomRegistrarUrl('');
-    setNotes('');
-    setError(null);
-  }, [visible]);
 
   const handleSave = () => {
     if (!companyName.trim()) {
@@ -74,11 +54,23 @@ export function AddIpoModal({ visible, onClose, onAdd }: AddIpoModalProps) {
       setError('Use YYYY-MM-DD format for Allotment Date.');
       return;
     }
-    if (customRegistrarUrl.trim() && !parseSafeHttpUrl(customRegistrarUrl)) {
-      setError('Direct registrar URL must start with https:// or http://');
+    const dates = [openDate, closeDate, allotmentDate, listingDate].map(x => x.trim()).filter(Boolean);
+    if (dates.some((date, i) => !isValidIsoDate(date) || (i > 0 && date < dates[i - 1]))) {
+      setError('Check that opening, closing, allotment and listing dates are valid and in order.');
       return;
     }
-    const parsedLot = Number.parseInt(lotSize.trim(), 10);
+    const parsedLot = Number(lotSize);
+    if (lotSize.trim() && (!Number.isSafeInteger(parsedLot) || parsedLot <= 0)) {
+      setError('Lot size must be a positive integer.');
+      return;
+    }
+
+    const quantity = Number(minimum);
+    if (minimum.trim() && (!Number.isSafeInteger(quantity) || quantity <= 0 ||
+      (parsedLot && quantity % parsedLot !== 0))) {
+      setError('Minimum shares must be a positive whole number of lots.');
+      return;
+    }
 
     onAdd({
       companyName: companyName.trim(),
@@ -87,13 +79,13 @@ export function AddIpoModal({ visible, onClose, onAdd }: AddIpoModalProps) {
       registrarId,
       status,
       priceBand: priceBand.trim() || 'TBA',
-      lotSize: Number.isFinite(parsedLot) && parsedLot > 0 ? parsedLot : 1,
+      lotSize: parsedLot || null,
+      minimumQuantity: quantity || undefined,
       issueSize: issueSize.trim() || 'TBA',
-      openDate: defaultIsoDate(-3),
-      closeDate: defaultIsoDate(-1),
+      openDate: openDate.trim(),
+      closeDate: closeDate.trim(),
       allotmentDate: allotmentDate.trim(),
-      listingDate: isValidIsoDate(listingDate) ? listingDate.trim() : allotmentDate.trim(),
-      customRegistrarUrl: customRegistrarUrl.trim() || undefined,
+      listingDate: listingDate.trim(),
       notes: notes.trim() || undefined,
     });
     onClose();
@@ -221,7 +213,7 @@ export function AddIpoModal({ visible, onClose, onAdd }: AddIpoModalProps) {
               <Text style={[styles.label, { color: colors.textSecondary }]}>Registrar</Text>
               <ScrollView horizontal showsHorizontalScrollIndicator={false}>
                 <View style={styles.chipRow}>
-                  {ISSUER_REGISTRARS.map((reg) => {
+                  {REGISTRAR_LIST.map((reg) => {
                     const active = registrarId === reg.id;
                     return (
                       <Pressable
@@ -250,6 +242,19 @@ export function AddIpoModal({ visible, onClose, onAdd }: AddIpoModalProps) {
               </ScrollView>
             </View>
 
+            {([
+              ['Minimum shares', minimum, setMinimum],
+              ['Symbol', symbol, setSymbol], ['Issue size', issueSize, setIssueSize],
+              ['Opening date', openDate, setOpenDate], ['Closing date', closeDate, setCloseDate],
+            ] as const).map(([label, value, change]) => (
+              <View key={label} style={styles.fieldGroup}>
+                <Text style={[styles.label, { color: colors.textSecondary }]}>{label}</Text>
+                <TextInput value={value} onChangeText={change}
+                  placeholder={label.endsWith('date') ? 'YYYY-MM-DD' : 'Optional'}
+                  placeholderTextColor={colors.textMuted}
+                  style={[styles.input, { color: colors.text, borderColor: colors.border }]} />
+              </View>
+            ))}
             <View style={styles.row}>
               <View style={[styles.fieldGroup, { flex: 1 }]}>
                 <Text style={[styles.label, { color: colors.textSecondary }]}>
@@ -325,28 +330,6 @@ export function AddIpoModal({ visible, onClose, onAdd }: AddIpoModalProps) {
                   ]}
                 />
               </View>
-            </View>
-
-            <View style={styles.fieldGroup}>
-              <Text style={[styles.label, { color: colors.textSecondary }]}>
-                Direct Registrar Link (optional)
-              </Text>
-              <TextInput
-                value={customRegistrarUrl}
-                onChangeText={setCustomRegistrarUrl}
-                placeholder="https://..."
-                autoCapitalize="none"
-                autoCorrect={false}
-                placeholderTextColor={colors.textMuted}
-                style={[
-                  styles.input,
-                  {
-                    backgroundColor: colors.surfaceSubtle,
-                    borderColor: colors.border,
-                    color: colors.text,
-                  },
-                ]}
-              />
             </View>
 
             <View style={styles.fieldGroup}>

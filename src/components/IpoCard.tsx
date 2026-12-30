@@ -59,7 +59,6 @@ export function IpoCard({
               label={ipo.category}
               tone={ipo.category === 'Mainboard' ? 'primary' : 'neutral'}
             />
-            {ipo.isSample ? <Badge label="Sample" tone="neutral" /> : null}
           </View>
           <Text style={[styles.companyName, { color: colors.text }]} numberOfLines={2}>
             {ipo.companyName}

@@ -13,12 +13,11 @@ import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { Badge } from '@/src/components/Badge';
 import { ProfileFormModal } from '@/src/components/ProfileFormModal';
-import { getRegistrar, REGISTRARS } from '@/src/data/registrars';
+import { getRegistrar } from '@/src/data/registrars';
 import { useApp } from '@/src/context/AppContext';
 import { useAppTheme } from '@/src/context/ThemeContext';
 import { Radii, Spacing } from '@/src/theme/tokens';
 import type { AllotmentResultStatus, IpoStatus } from '@/src/types';
-import { openOfficialPortal } from '@/src/utils/browser';
 import {
   formatFullDate,
   formatRelativeAllotment,
@@ -32,6 +31,8 @@ export default function IpoDetailScreen() {
   const { colors } = useAppTheme();
   const {
     getIpoById,
+    hydrated,
+    liveFeed,
     profiles,
     watchedIpoIds,
     toggleWatchIpo,
@@ -54,7 +55,7 @@ export default function IpoDetailScreen() {
     return (
       <View style={[styles.missingWrap, { backgroundColor: colors.background }]}>
         <Ionicons name="alert-circle-outline" size={40} color={colors.textMuted} />
-        <Text style={[styles.missingTitle, { color: colors.text }]}>IPO not found</Text>
+        <Text style={[styles.missingTitle, { color: colors.text }]}>{!hydrated || liveFeed.loading ? 'Loading IPO…' : 'IPO unavailable'}</Text>
         <Pressable
           onPress={() => router.back()}
           style={[styles.backBtn, { backgroundColor: colors.primary }]}
@@ -66,19 +67,12 @@ export default function IpoDetailScreen() {
   }
 
   const registrar = getRegistrar(ipo.registrarId);
-  const portalUrl = ipo.customRegistrarUrl || registrar.allotmentUrl;
   const statusMeta = getIpoStatusMeta(ipo.status);
   const watched = watchedIpoIds.includes(ipo.id);
 
-  const handleOpenPortal = async (url: string, label: string) => {
-    const ok = await openOfficialPortal(url);
-    if (!ok) {
-      showToast(`Unable to open ${label}`, 'danger');
-    }
-  };
-
   const handleDeleteCustom = () => {
     if (Platform.OS === 'web') {
+      if (!window.confirm('Delete this IPO and its results?')) return;
       deleteCustomIpo(ipo.id);
       router.back();
       return;
@@ -103,11 +97,13 @@ export default function IpoDetailScreen() {
   const handleMarkStatus = (profileId: string, nextStatus: AllotmentResultStatus) => {
     if (nextStatus === 'allotted') {
       const draft = sharesDraft[profileId];
-      const parsedShares = draft ? Number.parseInt(draft, 10) : ipo.lotSize;
-      setResult(ipo.id, profileId, 'allotted', {
-        sharesAllotted:
-          Number.isFinite(parsedShares) && parsedShares > 0 ? parsedShares : ipo.lotSize,
-      });
+      const shares = draft === undefined ? getResult(ipo.id, profileId)?.sharesAllotted
+        : draft ? Number(draft) : undefined;
+      if (shares !== undefined && (!Number.isSafeInteger(shares) || shares <= 0)) {
+        showToast('Enter a positive share count or leave it blank', 'warning');
+        return;
+      }
+      setResult(ipo.id, profileId, 'allotted', { sharesAllotted: shares });
     } else {
       setResult(ipo.id, profileId, nextStatus);
     }
@@ -146,13 +142,12 @@ export default function IpoDetailScreen() {
             label={ipo.category}
             tone={ipo.category === 'Mainboard' ? 'primary' : 'neutral'}
           />
-          {ipo.isSample ? <Badge label="Sample" tone="neutral" /> : null}
           {ipo.isCustom ? <Badge label="Custom" tone="info" /> : null}
         </View>
 
         <Text style={[styles.companyName, { color: colors.text }]}>{ipo.companyName}</Text>
         <Text style={[styles.registrarLine, { color: colors.textSecondary }]}>
-          Registrar: <Text style={{ fontWeight: '700', color: colors.text }}>{registrar.name}</Text>
+          Registrar: <Text style={{ fontWeight: '700', color: colors.text }}>{registrar.isExchange ? 'Unconfirmed' : registrar.name}</Text>
         </Text>
 
         {/* Key Info Grid */}
@@ -162,22 +157,29 @@ export default function IpoDetailScreen() {
             { backgroundColor: colors.surfaceSubtle, borderColor: colors.border },
           ]}
         >
+          <InfoCell label="Opens" value={formatFullDate(ipo.openDate)} />
+          <InfoCell label="Closes" value={formatFullDate(ipo.closeDate)} />
           <InfoCell label="Allotment Date" value={formatRelativeAllotment(ipo.allotmentDate, ipo.status)} />
           <InfoCell label="Listing Date" value={formatFullDate(ipo.listingDate)} />
           <InfoCell label="Price Band" value={ipo.priceBand} />
-          <InfoCell label="Lot Size" value={`${ipo.lotSize} shares`} />
+          <InfoCell label="Lot Size" value={ipo.lotSize ? `${ipo.lotSize} shares` : 'TBA'} />
           <InfoCell label="Issue Size" value={ipo.issueSize} />
           <InfoCell label="Subscription" value={ipo.subscriptionTotal || '—'} />
         </View>
 
+        {!ipo.isCustom && (
+          <Text style={[styles.notes, { color: colors.textMuted }]}>
+            {ipo.archived || !liveFeed.isLive ? 'Cached Groww record' : 'Groww calendar'} • {formatFullDate(ipo.createdAt.slice(0, 10))}
+          </Text>
+        )}
         {ipo.notes ? (
           <Text style={[styles.notes, { color: colors.textMuted }]}>{ipo.notes}</Text>
         ) : null}
 
         {/* Status Override Switcher */}
-        <View style={styles.statusSwitchBlock}>
+        {ipo.isCustom && <View style={styles.statusSwitchBlock}>
           <Text style={[styles.subLabel, { color: colors.textMuted }]}>
-            UPDATE DECLARATION STATUS (triggers alert if watched)
+            UPDATE MANUAL DECLARATION STATUS
           </Text>
           <View style={styles.statusBtnRow}>
             {(
@@ -185,7 +187,7 @@ export default function IpoDetailScreen() {
                 { id: 'upcoming', label: 'Upcoming' },
                 { id: 'awaiting', label: 'Awaiting' },
                 { id: 'declared', label: 'Allotment Out' },
-              ] as Array<{ id: IpoStatus; label: string }>
+              ] as { id: IpoStatus; label: string }[]
             ).map((opt) => {
               const active = ipo.status === opt.id;
               return (
@@ -218,33 +220,14 @@ export default function IpoDetailScreen() {
               );
             })}
           </View>
-        </View>
+        </View>}
 
-        {/* Official Portal Buttons */}
-        <View style={styles.portalActions}>
-          <Pressable
-            onPress={() => handleOpenPortal(portalUrl, registrar.shortName)}
-            style={[styles.primaryBtn, { backgroundColor: colors.primary }]}
-          >
-            <Ionicons name="open-outline" size={18} color={colors.primaryText} />
-            <Text style={[styles.primaryBtnText, { color: colors.primaryText }]}>
-              Check on {registrar.shortName}
-            </Text>
-          </Pressable>
-
-          <Pressable
-            onPress={() => handleOpenPortal(REGISTRARS.bse.allotmentUrl, 'BSE India')}
-            style={[
-              styles.secondaryBtn,
-              { backgroundColor: colors.surfaceSubtle, borderColor: colors.border },
-            ]}
-          >
-            <Ionicons name="globe-outline" size={16} color={colors.textSecondary} />
-            <Text style={[styles.secondaryBtnText, { color: colors.textSecondary }]}>
-              BSE India Backup
-            </Text>
-          </Pressable>
-        </View>
+        <Pressable
+          onPress={() => router.navigate({ pathname: '/(tabs)/allotment', params: { ipoId: ipo.id, section: 'check' } })}
+          style={{ paddingVertical: 12 }}
+        >
+          <Text style={{ color: colors.primary, fontWeight: '800' }}>Open allotment checker →</Text>
+        </Pressable>
 
         {ipo.isCustom ? (
           <Pressable onPress={handleDeleteCustom} style={styles.deleteLink}>
@@ -265,14 +248,14 @@ export default function IpoDetailScreen() {
       >
         <Ionicons name="shield-checkmark" size={18} color={colors.info} />
         <Text style={[styles.captchaText, { color: colors.info }]}>
-          Tap <Text style={{ fontWeight: '800' }}>Copy PAN</Text> below, open the official registrar portal, paste your PAN, and complete their CAPTCHA manually. Then mark each family member’s result here.
+          Angel One entries are manual. Changes below are personal notes and never modify your broker account.
         </Text>
       </View>
 
       {/* Multi-Profile Checker Section */}
       <View style={styles.sectionHeader}>
         <Text style={[styles.sectionTitle, { color: colors.text }]}>
-          Check Saved Profiles ({profiles.length})
+          Manual profile log ({profiles.length})
         </Text>
         <Pressable
           onPress={() => setShowAddProfile(true)}
@@ -311,7 +294,7 @@ export default function IpoDetailScreen() {
             const isRevealed = Boolean(revealedIds[profile.id]);
             const sharesValue =
               sharesDraft[profile.id] ??
-              (result?.sharesAllotted ? String(result.sharesAllotted) : String(ipo.lotSize));
+              (result?.sharesAllotted ? String(result.sharesAllotted) : '');
 
             return (
               <View

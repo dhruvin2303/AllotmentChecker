@@ -29,23 +29,23 @@ export default function AboutModalScreen() {
 
       <InfoBlock
         icon="lock-closed"
-        title="100% Local & Private"
-        body="All saved PAN numbers, DP/Client IDs, application numbers, and allotment logs stay exclusively on your device using AsyncStorage. No backend server receives or stores your personal data."
+        title="Local profile storage"
+        body="Profiles and results are stored locally in unencrypted AsyncStorage. Calendar requests omit your PAN. Clipboard copies and exported backups can expose sensitive details."
       />
       <InfoBlock
         icon="globe"
-        title="Official Registrar Portals Only"
-        body="Direct shortcuts open MUFG Intime (Link Intime), KFintech, Bigshare, Skyline, Cameo, Maashitla, Purva, and BSE India. We never scrape protected portals or bypass CAPTCHA verification."
+        title="Checking results"
+        body="Angel One results are entered manually. Only the Upstox option sends an access token directly to Upstox to retrieve your IPO applications. The app keeps it in memory while the checker is open. Broker results are separate from your manual log."
       />
       <InfoBlock
         icon="notifications"
         title="Allotment-Day Reminders"
-        body="Tap the bell icon on any IPO to watch it and schedule a local notification on its expected allotment date. Switching an IPO to Allotment Out also fires a local alert if you are watching it."
+        body="Watch an IPO and enable alerts in Settings for a 9 AM IST reminder on the expected date. Reminders do not confirm publication."
       />
       <InfoBlock
         icon="information-circle"
-        title="Sample Data Disclosure"
-        body="The starter IPO entries are sample records so you can explore the app immediately. You can hide them anytime in Profile → Preferences and add live IPOs with the Add IPO button."
+        title="IPO calendar"
+        body="Public Groww calendar data refreshes when you open the app and every 15 minutes while active. The timestamp shows retrieval time. Dates and subscription figures may change."
       />
     </ScrollView>
   );

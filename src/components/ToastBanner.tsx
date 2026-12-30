@@ -17,7 +17,7 @@ export function ToastBanner() {
     success: colors.success,
     warning: colors.warning,
     danger: colors.danger,
-    info: colors.text,
+    info: colors.primary,
   }[toast.tone];
 
   const iconByTone = {
@@ -33,8 +33,8 @@ export function ToastBanner() {
       style={[styles.wrapper, { bottom: Math.max(insets.bottom, 12) + 64 }]}
     >
       <View style={[styles.toast, { backgroundColor: bgByTone }]}>
-        <Ionicons name={iconByTone[toast.tone]} size={18} color="#FFFFFF" />
-        <Text style={styles.text} numberOfLines={2}>
+        <Ionicons name={iconByTone[toast.tone]} size={18} color={toast.tone === 'info' ? colors.primaryText : '#FFFFFF'} />
+        <Text style={[styles.text, toast.tone === 'info' && { color: colors.primaryText }]} numberOfLines={2}>
           {toast.text}
         </Text>
       </View>

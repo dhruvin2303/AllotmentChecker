@@ -9,8 +9,7 @@ import React, {
 } from 'react';
 import * as Clipboard from 'expo-clipboard';
 import * as Haptics from 'expo-haptics';
-import { Platform } from 'react-native';
-import { SAMPLE_IPOS } from '@/src/data/ipos';
+import { AppState, Platform } from 'react-native';
 import { fetchLiveIpos } from '@/src/services/ipoApi';
 import {
   clearAppData,
@@ -19,8 +18,8 @@ import {
   saveAppData,
 } from '@/src/services/storage';
 import {
-  cancelScheduledReminder,
-  scheduleIpoReminder,
+  syncReminders,
+  reminderTime,
   sendInstantAllotmentNotification,
 } from '@/src/services/notifications';
 import type {
@@ -50,6 +49,7 @@ export interface LiveFeedMeta {
 
 interface AppContextValue {
   hydrated: boolean;
+  storageAvailable: boolean;
   ipos: IpoItem[];
   customIpos: IpoItem[];
   liveFeed: LiveFeedMeta;
@@ -58,8 +58,9 @@ interface AppContextValue {
   activeProfile: ApplicantProfile | null;
   watchedIpoIds: string[];
   results: Record<string, AllotmentResult>;
-  hideSampleIpos: boolean;
+  watchOnly: boolean;
   displayName: string;
+  greetingName: string;
   setDisplayName: (name: string) => void;
   notificationsEnabled: boolean;
   reminderIds: Record<string, string>;
@@ -80,11 +81,11 @@ interface AppContextValue {
 
   // IPO actions
   getIpoById: (id: string) => IpoItem | undefined;
-  addCustomIpo: (input: Omit<IpoItem, 'id' | 'createdAt' | 'isCustom' | 'isSample'>) => IpoItem;
+  addCustomIpo: (input: Omit<IpoItem, 'id' | 'createdAt' | 'isCustom'>) => IpoItem;
   deleteCustomIpo: (id: string) => void;
   setIpoStatus: (ipoId: string, status: IpoStatus) => Promise<void>;
   toggleWatchIpo: (ipoId: string) => Promise<void>;
-  setHideSampleIpos: (hide: boolean) => void;
+  setWatchOnly: (hide: boolean) => void;
 
   // Result tracking
   getResult: (ipoId: string, profileId: string) => AllotmentResult | undefined;
@@ -117,7 +118,7 @@ const AppContext = createContext<AppContextValue | null>(null);
 export function AppProvider({ children }: { children: React.ReactNode }) {
   const [data, setData] = useState<PersistedAppData>(DEFAULT_PERSISTED_DATA);
   const [hydrated, setHydrated] = useState(false);
-  const [liveIpos, setLiveIpos] = useState<IpoItem[]>([]);
+  const refreshing = useRef(false);
   const [liveFeed, setLiveFeed] = useState<LiveFeedMeta>({
     isLive: false,
     loading: false,
@@ -128,41 +129,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   });
   const [toast, setToast] = useState<ToastMessage | null>(null);
   const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const persistSkipRef = useRef(true);
-
-  useEffect(() => {
-    let active = true;
-    const fallback = setTimeout(() => {
-      if (!active) return;
-      setHydrated(true);
-      persistSkipRef.current = false;
-    }, 1000);
-
-    loadAppData()
-      .then((loaded) => {
-        if (!active) return;
-        clearTimeout(fallback);
-        setData(loaded);
-        setHydrated(true);
-        persistSkipRef.current = false;
-      })
-      .catch(() => {
-        if (!active) return;
-        clearTimeout(fallback);
-        setHydrated(true);
-        persistSkipRef.current = false;
-      });
-    return () => {
-      active = false;
-      clearTimeout(fallback);
-      if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
-    };
-  }, []);
-
-  useEffect(() => {
-    if (!hydrated || persistSkipRef.current) return;
-    saveAppData(data);
-  }, [data, hydrated]);
+  const lastSaved = useRef(data);
+  const [storageAvailable, setStorageAvailable] = useState(true);
 
   const showToast = useCallback(
     (text: string, tone: ToastMessage['tone'] = 'info') => {
@@ -175,6 +143,33 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     []
   );
 
+  useEffect(() => {
+    let active = true;
+    loadAppData().then(loaded => {
+      if (!active) return;
+      lastSaved.current = loaded;
+      setData(loaded);
+      setHydrated(true);
+    }).catch(() => {
+      if (!active) return;
+      setStorageAvailable(false);
+      setHydrated(true);
+      showToast('Could not read saved data. Changes are temporary.', 'warning');
+    });
+    return () => {
+      active = false;
+      if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
+    };
+  }, [showToast]);
+
+  useEffect(() => {
+    if (!hydrated || data === lastSaved.current || !storageAvailable) return;
+    lastSaved.current = data;
+    saveAppData(data).catch(() => {
+      showToast('Could not save changes to this device', 'danger');
+    });
+  }, [data, hydrated, storageAvailable, showToast]);
+
   const triggerHaptic = useCallback(() => {
     if (Platform.OS !== 'web') {
       Haptics.selectionAsync().catch(() => {});
@@ -184,7 +179,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const copyToClipboard = useCallback(
     async (value: string, label: string) => {
       try {
-        await Clipboard.setStringAsync(value);
+        if (!(await Clipboard.setStringAsync(value))) throw new Error('Clipboard unavailable');
         triggerHaptic();
         showToast(`${label} copied`, 'success');
       } catch {
@@ -195,49 +190,46 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   );
 
   const refreshLiveIpos = useCallback(async () => {
-    setLiveFeed((prev) => ({ ...prev, loading: true, error: null }));
+    if (refreshing.current) return;
+    refreshing.current = true;
+    setLiveFeed(prev => ({ ...prev, loading: true }));
     try {
       const result = await fetchLiveIpos();
-      if (result.ipos.length > 0) {
-        setLiveIpos(result.ipos);
-        setLiveFeed({
-          isLive: true,
-          loading: false,
-          updatedDisplay: result.updatedDisplay,
-          sourceCount: result.sourceCount,
-          count: result.ipos.length,
-          error: null,
-        });
-      } else {
-        setLiveFeed((prev) => ({
-          ...prev,
-          loading: false,
-          error: 'API returned no IPO entries',
-        }));
-      }
-    } catch (err) {
-      const msg = err instanceof Error ? err.message : 'Network error';
-      setLiveFeed((prev) => ({
-        ...prev,
-        loading: false,
-        error: msg,
-      }));
+      setData(prev => {
+        const ids = new Set(result.ipos.map(i => i.id));
+        const tracked = new Set([...prev.watchedIpoIds, ...Object.values(prev.results).map(r => r.ipoId)]);
+        const history = prev.calendar?.ipos.filter(i => tracked.has(i.id) && !ids.has(i.id))
+          .map(i => ({ ...i, archived: true })) ?? [];
+        return { ...prev, calendar: { ...result, ipos: [...result.ipos, ...history] } };
+      });
+      setLiveFeed({ isLive: true, loading: false, updatedDisplay: result.fetchedAt,
+        count: result.ipos.length, sourceCount: 1, error: null });
+    } catch {
+      setLiveFeed(prev => ({ ...prev, isLive: false, loading: false, error: 'Refresh failed' }));
+    } finally {
+      refreshing.current = false;
     }
   }, []);
 
   useEffect(() => {
-    refreshLiveIpos();
-  }, [refreshLiveIpos]);
+    if (!hydrated) return;
+    const initial = setTimeout(refreshLiveIpos, 0);
+    const timer = setInterval(() => {
+      if (AppState.currentState === 'active') refreshLiveIpos();
+    }, 15 * 60 * 1000);
+    const listener = AppState.addEventListener('change', state => {
+      if (state === 'active') refreshLiveIpos();
+    });
+    return () => {
+      clearTimeout(initial);
+      clearInterval(timer);
+      listener.remove();
+    };
+  }, [hydrated, refreshLiveIpos]);
 
   const ipos = useMemo<IpoItem[]>(() => {
-    const base =
-      liveIpos.length > 0
-        ? liveIpos
-        : data.hideSampleIpos
-        ? []
-        : SAMPLE_IPOS;
-    const merged = [...data.customIpos, ...base].map((item) => {
-      const override = data.statusOverrides[item.id];
+    const merged = [...data.customIpos, ...(data.calendar?.ipos ?? [])].map(item => {
+      const override = item.isCustom && data.statusOverrides[item.id];
       return override ? { ...item, status: override } : item;
     });
     const order: Record<IpoStatus, number> = {
@@ -249,7 +241,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       if (order[a.status] !== order[b.status]) return order[a.status] - order[b.status];
       return b.allotmentDate.localeCompare(a.allotmentDate);
     });
-  }, [data.customIpos, data.hideSampleIpos, data.statusOverrides, liveIpos]);
+  }, [data.customIpos, data.calendar, data.statusOverrides]);
 
   const activeProfile = useMemo<ApplicantProfile | null>(() => {
     if (data.profiles.length === 0) return null;
@@ -301,18 +293,18 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
                 label: patch.label !== undefined ? patch.label.trim() : p.label,
                 pan: patch.pan !== undefined ? normalizePan(patch.pan) : p.pan,
                 fullName:
-                  patch.fullName !== undefined ? patch.fullName.trim() || undefined : p.fullName,
+                  'fullName' in patch ? patch.fullName?.trim() || undefined : p.fullName,
                 dpClientId:
-                  patch.dpClientId !== undefined
-                    ? patch.dpClientId.trim() || undefined
+                  'dpClientId' in patch
+                    ? patch.dpClientId?.trim() || undefined
                     : p.dpClientId,
                 applicationNumber:
-                  patch.applicationNumber !== undefined
-                    ? patch.applicationNumber.trim() || undefined
+                  'applicationNumber' in patch
+                    ? patch.applicationNumber?.trim() || undefined
                     : p.applicationNumber,
                 brokerNote:
-                  patch.brokerNote !== undefined
-                    ? patch.brokerNote.trim() || undefined
+                  'brokerNote' in patch
+                    ? patch.brokerNote?.trim() || undefined
                     : p.brokerNote,
                 updatedAt: new Date().toISOString(),
               }
@@ -355,7 +347,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   );
 
   const addCustomIpo = useCallback(
-    (input: Omit<IpoItem, 'id' | 'createdAt' | 'isCustom' | 'isSample'>): IpoItem => {
+    (input: Omit<IpoItem, 'id' | 'createdAt' | 'isCustom'>): IpoItem => {
       const item: IpoItem = {
         ...input,
         id: generateId('ipo'),
@@ -364,7 +356,6 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         priceBand: input.priceBand.trim() || 'TBA',
         issueSize: input.issueSize.trim() || 'TBA',
         isCustom: true,
-        isSample: false,
         createdAt: new Date().toISOString(),
       };
       setData((prev) => ({
@@ -383,10 +374,6 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const deleteCustomIpo = useCallback(
     (id: string) => {
       setData((prev) => {
-        const reminderId = prev.notifications.reminderIds[id];
-        if (reminderId) cancelScheduledReminder(reminderId);
-        const nextReminders = { ...prev.notifications.reminderIds };
-        delete nextReminders[id];
         const nextOverrides = { ...prev.statusOverrides };
         delete nextOverrides[id];
         const nextResults: Record<string, AllotmentResult> = {};
@@ -399,7 +386,6 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           watchedIpoIds: prev.watchedIpoIds.filter((wid) => wid !== id),
           statusOverrides: nextOverrides,
           results: nextResults,
-          notifications: { ...prev.notifications, reminderIds: nextReminders },
         };
       });
       showToast('IPO removed from tracker', 'info');
@@ -418,7 +404,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       }));
 
       if (status === 'declared' && !wasDeclared && target) {
-        if (data.watchedIpoIds.includes(ipoId)) {
+        if (data.notifications.enabled && data.watchedIpoIds.includes(ipoId)) {
           await sendInstantAllotmentNotification(
             `Allotment Declared: ${target.companyName}`,
             'Tap to copy your saved PANs and check allotment status right away.',
@@ -430,65 +416,48 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         showToast('IPO status updated', 'info');
       }
     },
-    [data.watchedIpoIds, ipos, showToast]
+    [data.notifications.enabled, data.watchedIpoIds, ipos, showToast]
   );
+
+  useEffect(() => {
+    if (!hydrated || !storageAvailable) return;
+    let active = true;
+    const watched = data.notifications.enabled
+      ? ipos.filter(i => data.watchedIpoIds.includes(i.id)) : [];
+    syncReminders(watched).then(ids => {
+      if (!active) return;
+      if (watched.some(i => reminderTime(i) && !ids[i.id])) {
+        showToast('Some reminders could not be scheduled. Check permissions.', 'warning');
+      }
+      setData(prev => JSON.stringify(ids) === JSON.stringify(prev.notifications.reminderIds)
+        ? prev : { ...prev, notifications: { ...prev.notifications, reminderIds: ids } });
+    }).catch(() => {
+      if (active) showToast('Could not update reminders', 'warning');
+    });
+    return () => { active = false; };
+  }, [hydrated, storageAvailable, data.notifications.enabled, data.watchedIpoIds, ipos, showToast]);
 
   const toggleWatchIpo = useCallback(
     async (ipoId: string) => {
-      const target = ipos.find((i) => i.id === ipoId);
-      const isCurrentlyWatched = data.watchedIpoIds.includes(ipoId);
-
-      if (isCurrentlyWatched) {
-        const existingReminderId = data.notifications.reminderIds[ipoId];
-        if (existingReminderId) {
-          await cancelScheduledReminder(existingReminderId);
-        }
-        setData((prev) => {
-          const nextReminders = { ...prev.notifications.reminderIds };
-          delete nextReminders[ipoId];
-          return {
-            ...prev,
-            watchedIpoIds: prev.watchedIpoIds.filter((id) => id !== ipoId),
-            notifications: { ...prev.notifications, reminderIds: nextReminders },
-          };
-        });
-        showToast('Removed from watchlist', 'info');
-        return;
-      }
-
-      let reminderId: string | null = null;
-      if (target && target.status !== 'declared') {
-        reminderId = await scheduleIpoReminder(target);
-      }
-
-      setData((prev) => ({
+      const removing = data.watchedIpoIds.includes(ipoId);
+      setData(prev => ({
         ...prev,
-        watchedIpoIds: [...prev.watchedIpoIds, ipoId],
-        notifications: {
-          ...prev.notifications,
-          enabled: reminderId ? true : prev.notifications.enabled,
-          reminderIds: reminderId
-            ? { ...prev.notifications.reminderIds, [ipoId]: reminderId }
-            : prev.notifications.reminderIds,
-        },
+        watchedIpoIds: prev.watchedIpoIds.includes(ipoId)
+          ? prev.watchedIpoIds.filter(id => id !== ipoId)
+          : [...prev.watchedIpoIds, ipoId],
       }));
       triggerHaptic();
-      showToast(
-        reminderId
-          ? 'Watching IPO • Reminder scheduled'
-          : 'Added to watchlist',
-        'success'
-      );
+      showToast(removing ? 'Removed from watchlist' : 'Added to watchlist', 'info');
     },
-    [data.notifications.reminderIds, data.watchedIpoIds, ipos, showToast, triggerHaptic]
+    [data.watchedIpoIds, showToast, triggerHaptic]
   );
 
-  const setHideSampleIpos = useCallback((hide: boolean) => {
-    setData((prev) => ({ ...prev, hideSampleIpos: hide }));
+  const setWatchOnly = useCallback((hide: boolean) => {
+    setData((prev) => ({ ...prev, watchOnly: hide }));
   }, []);
 
   const setDisplayName = useCallback((name: string) => {
-    setData((prev) => ({ ...prev, displayName: name.trim() }));
+    setData((prev) => ({ ...prev, displayName: name }));
   }, []);
 
   const displayName = useMemo(() => {
@@ -497,7 +466,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     const fromActive = (activeProfile?.fullName || activeProfile?.label || '')
       .trim()
       .split(/\s+/)[0];
-    return fromActive || 'Dhruvin';
+    return fromActive || '';
   }, [activeProfile?.fullName, activeProfile?.label, data.displayName]);
 
   const getResult = useCallback(
@@ -559,9 +528,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         const res = data.results[makeResultKey(ipoId, p.id)];
         if (res?.status === 'allotted') allotted += 1;
         else if (res?.status === 'not_allotted') notAllotted += 1;
-        else pending += 1;
+        else if (!res || res.status === 'pending') pending += 1;
       });
-      return { allotted, notAllotted, pending, checked: allotted + notAllotted };
+      return { allotted, notAllotted, pending, checked: data.profiles.length - pending };
     },
     [data.profiles, data.results]
   );
@@ -570,12 +539,14 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     (profileId: string) => {
       let allotted = 0;
       let notAllotted = 0;
+      let checked = 0;
       Object.values(data.results).forEach((res) => {
         if (res.profileId !== profileId) return;
+        if (res.status !== 'pending') checked++;
         if (res.status === 'allotted') allotted += 1;
         else if (res.status === 'not_allotted') notAllotted += 1;
       });
-      return { allotted, notAllotted, checked: allotted + notAllotted };
+      return { allotted, notAllotted, checked };
     },
     [data.results]
   );
@@ -591,35 +562,44 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     return JSON.stringify(
       {
         exportedAt: new Date().toISOString(),
-        profiles: data.profiles,
-        customIpos: data.customIpos,
-        watchedIpoIds: data.watchedIpoIds,
-        results: data.results,
+        ...data,
       },
       null,
       2
     );
-  }, [data.customIpos, data.profiles, data.results, data.watchedIpoIds]);
+  }, [data]);
 
   const resetAllData = useCallback(async () => {
-    await clearAppData();
+    try {
+      await clearAppData();
+    } catch {
+      showToast('Unable to clear device storage', 'danger');
+      return;
+    }
+    setStorageAvailable(true);
+    setLiveFeed(prev => ({ ...prev, isLive: false, updatedDisplay: null }));
     setData(DEFAULT_PERSISTED_DATA);
     showToast('All local data cleared', 'info');
-  }, [showToast]);
+    refreshLiveIpos();
+  }, [showToast, refreshLiveIpos]);
 
   const value = useMemo<AppContextValue>(
     () => ({
       hydrated,
+      storageAvailable,
       ipos,
       customIpos: data.customIpos,
-      liveFeed,
+      liveFeed: { ...liveFeed, updatedDisplay: data.calendar?.fetchedAt
+        ? new Date(data.calendar.fetchedAt).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' }) + ' IST'
+        : null },
       refreshLiveIpos,
       profiles: data.profiles,
       activeProfile,
       watchedIpoIds: data.watchedIpoIds,
       results: data.results,
-      hideSampleIpos: data.hideSampleIpos,
+      watchOnly: data.watchOnly,
       displayName,
+      greetingName: data.displayName ?? '',
       setDisplayName,
       notificationsEnabled: data.notifications.enabled,
       reminderIds: data.notifications.reminderIds,
@@ -635,7 +615,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       deleteCustomIpo,
       setIpoStatus,
       toggleWatchIpo,
-      setHideSampleIpos,
+      setWatchOnly,
       getResult,
       setResult,
       getIpoResultSummary,
@@ -646,16 +626,19 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     }),
     [
       hydrated,
+      storageAvailable,
       ipos,
       data.customIpos,
+      data.calendar,
       liveFeed,
       refreshLiveIpos,
       data.profiles,
       activeProfile,
       data.watchedIpoIds,
       data.results,
-      data.hideSampleIpos,
+      data.watchOnly,
       displayName,
+      data.displayName,
       setDisplayName,
       data.notifications.enabled,
       data.notifications.reminderIds,
@@ -671,7 +654,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       deleteCustomIpo,
       setIpoStatus,
       toggleWatchIpo,
-      setHideSampleIpos,
+      setWatchOnly,
       getResult,
       setResult,
       getIpoResultSummary,

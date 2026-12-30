@@ -1,4 +1,5 @@
 import { Platform } from 'react-native';
+import { AndroidImportance } from 'expo-notifications';
 import * as Notifications from 'expo-notifications';
 import type { IpoItem } from '@/src/types';
 import { formatShortDate, isValidIsoDate } from '@/src/utils/validators';
@@ -21,7 +22,7 @@ export async function ensureAndroidChannel(): Promise<void> {
   try {
     await Notifications.setNotificationChannelAsync('allotment-alerts', {
       name: 'IPO Allotment Alerts',
-      importance: Notifications.AndroidImportance.HIGH,
+      importance: AndroidImportance.HIGH,
       vibrationPattern: [0, 250, 250, 250],
       lightColor: '#4338CA',
     });
@@ -58,34 +59,26 @@ export async function requestNotificationPermission(): Promise<boolean> {
   }
 }
 
-export async function scheduleIpoReminder(ipo: IpoItem): Promise<string | null> {
-  if (isWeb) return null;
-  const granted = await requestNotificationPermission();
-  if (!granted) return null;
+export function reminderTime(ipo: IpoItem) {
+  if (ipo.status === 'declared' || !isValidIsoDate(ipo.allotmentDate)) return null;
+  const target = new Date(`${ipo.allotmentDate}T09:00:00+05:30`);
+  return target.getTime() > Date.now() ? target : null;
+}
 
+async function scheduleIpoReminder(ipo: IpoItem): Promise<string | null> {
+  const triggerDate = reminderTime(ipo);
+  if (!triggerDate) return null;
   try {
-    const now = new Date();
-    let triggerDate = new Date(now.getTime() + 60 * 1000); // fallback 1 min if date invalid
-
-    if (isValidIsoDate(ipo.allotmentDate)) {
-      const target = new Date(`${ipo.allotmentDate}T09:00:00`);
-      if (target.getTime() > now.getTime() + 30 * 1000) {
-        triggerDate = target;
-      } else {
-        // Already allotment date or past: don't schedule a stale reminder
-        return null;
-      }
-    }
-
     const identifier = await Notifications.scheduleNotificationAsync({
       content: {
         title: `Allotment Reminder: ${ipo.companyName}`,
         body: `Expected today (${formatShortDate(ipo.allotmentDate)}). Tap to copy your saved PANs and check status.`,
-        data: { ipoId: ipo.id },
+        data: { ipoId: ipo.id, allotmentDate: ipo.allotmentDate },
         sound: true,
       },
       trigger: {
         type: Notifications.SchedulableTriggerInputTypes.DATE,
+        channelId: 'allotment-alerts',
         date: triggerDate,
       },
     });
@@ -128,4 +121,35 @@ export async function sendInstantAllotmentNotification(
     console.warn('Failed to send instant notification:', error);
     return false;
   }
+}
+
+// Serialize device updates so a quick watch/unwatch cannot leave an orphan.
+let queue = Promise.resolve();
+export function syncReminders(watched: IpoItem[]) {
+  const task = queue.then(async () => {
+    const ids: Record<string, string> = {};
+    if (isWeb) return ids;
+    const desired = new Map(watched.filter(reminderTime).map(i => [i.id, i]));
+    const scheduled = await Notifications.getAllScheduledNotificationsAsync();
+    for (const request of scheduled) {
+      const { ipoId, allotmentDate } = request.content.data ?? {};
+      if (typeof ipoId !== 'string') continue;
+      const item = desired.get(ipoId);
+      if (item && item.allotmentDate === allotmentDate) {
+        ids[ipoId] = request.identifier;
+        desired.delete(ipoId);
+      } else {
+        await cancelScheduledReminder(request.identifier);
+      }
+    }
+    if (desired.size && await getNotificationPermissionStatus() === 'granted') {
+      for (const item of desired.values()) {
+        const identifier = await scheduleIpoReminder(item);
+        if (identifier) ids[item.id] = identifier;
+      }
+    }
+    return ids;
+  });
+  queue = task.then(() => {}, () => {});
+  return task;
 }

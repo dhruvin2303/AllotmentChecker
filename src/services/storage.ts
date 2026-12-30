@@ -4,19 +4,19 @@ import type { PersistedAppData } from '@/src/types';
 export const STORAGE_KEY = '@allotpulse/app_state_v1';
 
 export const DEFAULT_PERSISTED_DATA: PersistedAppData = {
-  version: 1,
+  version: 2,
   profiles: [],
   customIpos: [],
   statusOverrides: {},
-  watchedIpoIds: ['sample-bharat-grid', 'sample-kaveri-precision'],
+  watchedIpoIds: [],
   results: {},
   activeProfileId: null,
   notifications: {
     enabled: false,
     reminderIds: {},
   },
-  hideSampleIpos: false,
-  displayName: 'Dhruvin',
+  watchOnly: false,
+  displayName: '',
 };
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -25,18 +25,25 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 
 export function sanitizePersistedData(raw: unknown): PersistedAppData {
   if (!isRecord(raw)) return DEFAULT_PERSISTED_DATA;
+  const calendar = raw.calendar;
   return {
-    version: 1,
+    version: 2,
+    calendar: isRecord(calendar) && Array.isArray(calendar.ipos) &&
+      typeof calendar.fetchedAt === 'string' && Date.parse(calendar.fetchedAt)
+      ? { fetchedAt: calendar.fetchedAt, ipos: calendar.ipos.filter(i =>
+          i?.id?.startsWith('live-') && typeof i.companyName === 'string' &&
+          typeof i.allotmentDate === 'string') }
+      : undefined,
     profiles: Array.isArray(raw.profiles) ? raw.profiles : [],
     customIpos: Array.isArray(raw.customIpos) ? raw.customIpos : [],
     statusOverrides: isRecord(raw.statusOverrides)
-      ? (raw.statusOverrides as PersistedAppData['statusOverrides'])
+      ? Object.fromEntries(Object.entries(raw.statusOverrides).filter(([id]) => id.startsWith('ipo_'))) as PersistedAppData['statusOverrides']
       : {},
     watchedIpoIds: Array.isArray(raw.watchedIpoIds)
-      ? raw.watchedIpoIds.filter((id): id is string => typeof id === 'string')
+      ? raw.watchedIpoIds.filter((id): id is string => typeof id === 'string' && !id.startsWith('sample-'))
       : [],
     results: isRecord(raw.results)
-      ? (raw.results as PersistedAppData['results'])
+      ? Object.fromEntries(Object.entries(raw.results).filter(([key]) => !key.startsWith('sample-'))) as PersistedAppData['results']
       : {},
     activeProfileId:
       typeof raw.activeProfileId === 'string' ? raw.activeProfileId : null,
@@ -48,35 +55,26 @@ export function sanitizePersistedData(raw: unknown): PersistedAppData {
             : {},
         }
       : { enabled: false, reminderIds: {} },
-    hideSampleIpos: Boolean(raw.hideSampleIpos),
-    displayName: typeof raw.displayName === 'string' ? raw.displayName : 'Dhruvin',
+    watchOnly: Boolean(raw.watchOnly),
+    displayName: typeof raw.displayName === 'string' && !(raw.version === 1 && raw.displayName === 'Dhruvin') ? raw.displayName : '',
   };
 }
 
 export async function loadAppData(): Promise<PersistedAppData> {
-  try {
-    const raw = await AsyncStorage.getItem(STORAGE_KEY);
-    if (!raw) return DEFAULT_PERSISTED_DATA;
-    const parsed: unknown = JSON.parse(raw);
-    return sanitizePersistedData(parsed);
-  } catch (error) {
-    console.warn('Failed to load persisted app data:', error);
-    return DEFAULT_PERSISTED_DATA;
+  const raw = await AsyncStorage.getItem(STORAGE_KEY);
+  if (raw === null) return DEFAULT_PERSISTED_DATA;
+  const parsed: unknown = JSON.parse(raw);
+  if (!isRecord(parsed) || !Array.isArray(parsed.profiles) ||
+      !isRecord(parsed.results) || !Array.isArray(parsed.customIpos)) {
+    throw new Error('Invalid saved application data');
   }
+  return sanitizePersistedData(parsed);
 }
 
 export async function saveAppData(data: PersistedAppData): Promise<void> {
-  try {
-    await AsyncStorage.setItem(STORAGE_KEY, JSON.stringify(data));
-  } catch (error) {
-    console.warn('Failed to save app data:', error);
-  }
+  await AsyncStorage.setItem(STORAGE_KEY, JSON.stringify(data));
 }
 
 export async function clearAppData(): Promise<void> {
-  try {
-    await AsyncStorage.removeItem(STORAGE_KEY);
-  } catch (error) {
-    console.warn('Failed to clear app data:', error);
-  }
+  await AsyncStorage.removeItem(STORAGE_KEY);
 }

@@ -28,10 +28,11 @@ export default function SettingsScreen() {
     profiles,
     customIpos,
     watchedIpoIds,
-    hideSampleIpos,
-    setHideSampleIpos,
-    displayName,
+    watchOnly,
+    setWatchOnly,
+    greetingName,
     setDisplayName,
+    notificationsEnabled,
     setNotificationsEnabled,
     copyToClipboard,
     exportBackupJson,
@@ -49,7 +50,12 @@ export default function SettingsScreen() {
 
   const handleEnableNotifications = async () => {
     if (Platform.OS === 'web') {
-      showToast('Push alerts work on iOS & Android via Expo Go / APK', 'warning');
+      showToast('Local reminders require iOS or Android', 'warning');
+      return;
+    }
+    if (notificationsEnabled) {
+      setNotificationsEnabled(false);
+      showToast('Reminders disabled');
       return;
     }
     const granted = await requestNotificationPermission();
@@ -63,25 +69,36 @@ export default function SettingsScreen() {
 
   const handleTestAlert = async () => {
     if (Platform.OS === 'web') {
-      showToast('Test Alert: IPO Allotment Declared!', 'success');
+      showToast('Notifications require iOS or Android', 'warning');
       return;
     }
     const sent = await sendInstantAllotmentNotification(
       'Allotment Declared (Test Alert)',
-      'Your saved PAN profiles are ready. Tap to copy and check on the official registrar.'
+      'IPO Bar can deliver local reminders.'
     );
     if (sent) {
       setPermStatus('granted');
-      setNotificationsEnabled(true);
       showToast('Test notification sent!', 'success');
     } else {
       showToast('Enable notification permissions first', 'warning');
     }
   };
 
+  const confirmExport = () => {
+    const message = 'Copy all PANs, account details and results as plain text to the clipboard?';
+    const copy = () => copyToClipboard(exportBackupJson(), 'Backup JSON');
+    if (Platform.OS === 'web') {
+      if (window.confirm(message)) copy();
+    } else {
+      Alert.alert('Sensitive backup', message, [
+        { text: 'Cancel', style: 'cancel' }, { text: 'Copy', onPress: copy },
+      ]);
+    }
+  };
+
   const confirmReset = () => {
     if (Platform.OS === 'web') {
-      resetAllData();
+      if (window.confirm('Clear all saved profiles, IPOs, watchlist and results?')) resetAllData();
       return;
     }
     Alert.alert(
@@ -95,7 +112,7 @@ export default function SettingsScreen() {
   };
 
   const permBadge = {
-    granted: { label: 'Enabled', tone: 'success' as const },
+    granted: { label: notificationsEnabled ? 'Enabled' : 'Off', tone: 'success' as const },
     denied: { label: 'Denied', tone: 'danger' as const },
     undetermined: { label: 'Not Enabled', tone: 'warning' as const },
     unsupported: { label: 'Mobile Only', tone: 'info' as const },
@@ -209,7 +226,7 @@ export default function SettingsScreen() {
               Allotment Alerts
             </Text>
             <Text style={[styles.rowSub, { color: colors.textMuted }]}>
-              Remind me when allotment is declared
+              Watched IPOs at 9 AM IST on the expected date
             </Text>
           </View>
           <Badge label={permBadge.label} tone={permBadge.tone} />
@@ -221,7 +238,7 @@ export default function SettingsScreen() {
             style={[styles.primaryBtn, { backgroundColor: colors.primary }]}
           >
             <Text style={[styles.primaryBtnText, { color: colors.primaryText }]}>
-              {permStatus === 'granted' ? 'Permissions Active' : 'Enable Alerts'}
+              {notificationsEnabled ? 'Disable Alerts' : 'Enable Alerts'}
             </Text>
           </Pressable>
           <Pressable
@@ -262,7 +279,7 @@ export default function SettingsScreen() {
               Greeting Name
             </Text>
             <TextInput
-              value={displayName}
+              value={greetingName}
               onChangeText={setDisplayName}
               placeholder="Enter your name"
               placeholderTextColor={colors.textMuted}
@@ -284,15 +301,15 @@ export default function SettingsScreen() {
           </View>
           <View style={{ flex: 1 }}>
             <Text style={[styles.rowTitle, { color: colors.text }]}>
-              Hide Sample IPOs
+              Watchlist only
             </Text>
             <Text style={[styles.rowSub, { color: colors.textMuted }]}>
-              Show only live IPOs you add manually
+              Filter the IPO tab to watched issues
             </Text>
           </View>
           <Switch
-            value={hideSampleIpos}
-            onValueChange={setHideSampleIpos}
+            value={watchOnly}
+            onValueChange={setWatchOnly}
             trackColor={{ true: colors.primary, false: colors.borderStrong }}
             thumbColor="#FFFFFF"
           />
@@ -310,7 +327,7 @@ export default function SettingsScreen() {
         ]}
       >
         <Pressable
-          onPress={() => copyToClipboard(exportBackupJson(), 'Backup JSON')}
+          onPress={confirmExport}
           style={({ pressed }) => [
             styles.groupRow,
             { borderBottomWidth: 2, borderBottomColor: colors.background },

@@ -5,8 +5,7 @@ export const REGISTRARS: Record<RegistrarId, Registrar> = {
     id: 'mufg_intime',
     name: 'MUFG Intime (Link Intime)',
     shortName: 'MUFG Intime',
-    allotmentUrl: 'https://linkintime.co.in/initial_offer/public-issues.html',
-    alternateUrl: 'https://in.mpms.mufg.com/Initial_Offer/public-issues.html',
+    allotmentUrl: 'https://in.mpms.mufg.com/Initial_Offer/public-issues.html',
     supportedMethods: ['PAN', 'Application No', 'DP / Client ID'],
     description: 'Formerly Link Intime India. Handles the largest share of Indian Mainboard IPOs.',
     accentColor: '#1D4ED8',
@@ -24,7 +23,7 @@ export const REGISTRARS: Record<RegistrarId, Registrar> = {
     id: 'bigshare',
     name: 'Bigshare Services',
     shortName: 'Bigshare',
-    allotmentUrl: 'https://www.bigshareonline.com/IPO_Allotment.aspx',
+    allotmentUrl: 'https://www.bigshareonline.com/ipo_allotment.html',
     alternateUrl: 'https://ipo2.bigshareonline.com/',
     supportedMethods: ['PAN', 'Application No', 'DP / Client ID'],
     description: 'Popular registrar for SME and Mainboard issues. Offers mirror servers on allotment day.',
@@ -43,7 +42,7 @@ export const REGISTRARS: Record<RegistrarId, Registrar> = {
     id: 'cameo',
     name: 'Cameo Corporate Services',
     shortName: 'Cameo',
-    allotmentUrl: 'https://ipo.cameoindia.com/',
+    allotmentUrl: 'https://ipostatus1.cameoindia.com/',
     supportedMethods: ['PAN', 'Application No', 'DP / Client ID'],
     description: 'Chennai-based registrar handling Mainboard and SME equity issues.',
     accentColor: '#0369A1',
@@ -52,7 +51,7 @@ export const REGISTRARS: Record<RegistrarId, Registrar> = {
     id: 'maashitla',
     name: 'Maashitla Securities',
     shortName: 'Maashitla',
-    allotmentUrl: 'https://maashitla.com/allotment-status',
+    allotmentUrl: 'https://maashitla.com/allotment-status/public-issues',
     supportedMethods: ['PAN', 'Application No', 'DP / Client ID'],
     description: 'Active registrar for SME public offerings with PAN-based instant status lookup.',
     accentColor: '#4338CA',
@@ -61,10 +60,28 @@ export const REGISTRARS: Record<RegistrarId, Registrar> = {
     id: 'purva',
     name: 'Purva Sharegistry',
     shortName: 'Purva',
-    allotmentUrl: 'https://www.purvashare.com/queries/ipo-query',
+    allotmentUrl: 'https://www.purvashare.com/investor-service/ipo-query',
     supportedMethods: ['PAN', 'Application No'],
     description: 'Registrar serving SME and Mainboard issues with direct online allotment queries.',
     accentColor: '#BE123C',
+  },
+  integrated: {
+    id: 'integrated', name: 'Integrated Registry', shortName: 'Integrated Registry',
+    allotmentUrl: 'https://www.integratedregistry.in/IRMS_V2/IPO.aspx',
+    supportedMethods: ['PAN'],
+    description: 'IPO allotment search', accentColor: '#0369A1',
+  },
+  mas: {
+    id: 'mas', name: 'MAS Services', shortName: 'MAS Services',
+    allotmentUrl: 'https://www.masserv.com/opt.asp',
+    supportedMethods: ['PAN'],
+    description: 'IPO allotment search', accentColor: '#0369A1',
+  },
+  mudra: {
+    id: 'mudra', name: 'Mudra RTA', shortName: 'Mudra RTA',
+    allotmentUrl: 'https://mudrarta.com/ipo.php',
+    supportedMethods: ['PAN'],
+    description: 'IPO allotment search', accentColor: '#0369A1',
   },
   bse: {
     id: 'bse',
@@ -82,5 +99,5 @@ export const REGISTRAR_LIST: Registrar[] = Object.values(REGISTRARS);
 export const ISSUER_REGISTRARS: Registrar[] = REGISTRAR_LIST.filter((r) => !r.isExchange);
 
 export function getRegistrar(id: RegistrarId): Registrar {
-  return REGISTRARS[id] ?? REGISTRARS.mufg_intime;
+  return REGISTRARS[id] ?? REGISTRARS.bse;
 }

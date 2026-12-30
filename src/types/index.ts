@@ -6,6 +6,7 @@ export type RegistrarId =
   | 'cameo'
   | 'maashitla'
   | 'purva'
+  | 'integrated' | 'mas' | 'mudra'
   | 'bse';
 
 export type CheckMethod = 'PAN' | 'Application No' | 'DP / Client ID';
@@ -34,7 +35,7 @@ export interface IpoItem {
   registrarId: RegistrarId;
   status: IpoStatus;
   priceBand: string;
-  lotSize: number;
+  lotSize: number | null;
   issueSize: string;
   openDate: string; // YYYY-MM-DD
   closeDate: string; // YYYY-MM-DD
@@ -44,7 +45,11 @@ export interface IpoItem {
   customRegistrarUrl?: string;
   notes?: string;
   isCustom?: boolean;
-  isSample?: boolean;
+  archived?: boolean;
+  listed?: boolean;
+  closed?: boolean;
+  bidEnd?: number;
+  minimumQuantity?: number;
   createdAt: string;
 }
 
@@ -88,6 +93,7 @@ export interface NotificationPreference {
 
 export interface PersistedAppData {
   version: number;
+  calendar?: { ipos: IpoItem[]; fetchedAt: string };
   profiles: ApplicantProfile[];
   customIpos: IpoItem[];
   statusOverrides: Record<string, IpoStatus>;
@@ -95,6 +101,6 @@ export interface PersistedAppData {
   results: Record<string, AllotmentResult>; // key: `${ipoId}::${profileId}`
   activeProfileId: string | null;
   notifications: NotificationPreference;
-  hideSampleIpos: boolean;
+  watchOnly: boolean;
   displayName?: string;
 }

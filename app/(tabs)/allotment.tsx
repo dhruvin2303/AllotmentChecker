@@ -1,11 +1,13 @@
+import { router, useLocalSearchParams } from 'expo-router';
+import { UpstoxOrders } from '@/src/components/UpstoxOrders';
+import { PersonalAllotment } from '@/src/components/PersonalAllotment';
 import { Badge } from '@/src/components/Badge';
 import { ProfileFormModal } from '@/src/components/ProfileFormModal';
 import { useApp } from '@/src/context/AppContext';
 import { useAppTheme } from '@/src/context/ThemeContext';
-import { getRegistrar, REGISTRARS } from '@/src/data/registrars';
+import { getRegistrar } from '@/src/data/registrars';
 import { Radii, Spacing } from '@/src/theme/tokens';
 import type { AllotmentResultStatus, ApplicantProfile } from '@/src/types';
-import { openOfficialPortal } from '@/src/utils/browser';
 import {
   formatRelativeAllotment,
   getIpoStatusMeta,
@@ -22,15 +24,16 @@ import {
   ScrollView,
   StyleSheet,
   Text,
+  TextInput,
   View,
 } from 'react-native';
 
-const STATUS_OPTIONS: Array<{
+const STATUS_OPTIONS: {
   id: AllotmentResultStatus;
   label: string;
   shortLabel: string;
   icon: keyof typeof Ionicons.glyphMap;
-}> = [
+}[] = [
     { id: 'allotted', label: 'Allotted', shortLabel: 'Allotted', icon: 'checkmark-circle' },
     { id: 'not_allotted', label: 'Not Allotted', shortLabel: 'Not Allotted', icon: 'close-circle' },
     { id: 'not_applied', label: 'Not Applied', shortLabel: 'Not Applied', icon: 'remove-circle' },
@@ -41,6 +44,7 @@ export default function AllotmentScreen() {
   const { colors } = useAppTheme();
   const {
     ipos,
+    liveFeed,
     profiles,
     activeProfile,
     setActiveProfileId,
@@ -51,42 +55,29 @@ export default function AllotmentScreen() {
     getResult,
     setResult,
     getProfileStats,
-    showToast,
   } = useApp();
 
-  const [sectionTab, setSectionTab] = useState<'check' | 'pans'>('check');
-  const [selectedIpoId, setSelectedIpoId] = useState<string | null>(null);
+  const { ipoId, section } = useLocalSearchParams<{ ipoId?: string; section?: string }>();
+  const sectionTab = section === 'pans' ? 'pans' : 'check';
+  const [broker, setBroker] = useState<'Angel One' | 'Upstox'>('Angel One');
+  const [search, setSearch] = useState('');
+  const choices = useMemo(() => {
+    const query = search.trim().toLowerCase();
+    return ipos.filter(i => !query || i.companyName.toLowerCase().includes(query) ||
+      i.symbol?.toLowerCase().includes(query));
+  }, [ipos, search]);
   const [dropdownOpen, setDropdownOpen] = useState(false);
   const [profileModalOpen, setProfileModalOpen] = useState(false);
   const [editingProfile, setEditingProfile] = useState<ApplicantProfile | null>(null);
   const [revealedIds, setRevealedIds] = useState<Record<string, boolean>>({});
 
-  const declaredIpos = useMemo(
-    () => ipos.filter((i) => i.status === 'declared'),
-    [ipos]
-  );
-
-  const selectedIpo = useMemo(() => {
-    if (selectedIpoId) {
-      const match = ipos.find((i) => i.id === selectedIpoId);
-      if (match) return match;
-    }
-    return declaredIpos[0] ?? ipos[0] ?? null;
-  }, [declaredIpos, ipos, selectedIpoId]);
-
+  const selectedIpo = ipos.find(i => i.id === ipoId);
   const selectedRegistrar = selectedIpo ? getRegistrar(selectedIpo.registrarId) : null;
   const selectedStatusMeta = selectedIpo ? getIpoStatusMeta(selectedIpo.status) : null;
 
-  const handleOpen = async (url: string, name: string) => {
-    const ok = await openOfficialPortal(url);
-    if (!ok) {
-      showToast(`Unable to open ${name}`, 'danger');
-    }
-  };
-
   const confirmDeleteProfile = (profile: ApplicantProfile) => {
     if (Platform.OS === 'web') {
-      deleteProfile(profile.id);
+      if (window.confirm('Remove profile and its results?')) deleteProfile(profile.id);
       return;
     }
     Alert.alert(
@@ -147,7 +138,7 @@ export default function AllotmentScreen() {
         ]}
       >
         <Pressable
-          onPress={() => setSectionTab('check')}
+          onPress={() => router.setParams({ section: 'check' })}
           style={styles.sectionTabBtn}
         >
           <Text
@@ -173,7 +164,7 @@ export default function AllotmentScreen() {
         </Pressable>
 
         <Pressable
-          onPress={() => setSectionTab('pans')}
+          onPress={() => router.setParams({ section: 'pans' })}
           style={styles.sectionTabBtn}
         >
           <View style={styles.sectionTabLabelRow}>
@@ -227,7 +218,28 @@ export default function AllotmentScreen() {
       </View>
 
       {sectionTab === 'check' ? (
-        <ScrollView style={styles.screen} contentContainerStyle={styles.content}>
+        <ScrollView keyboardShouldPersistTaps="handled" style={styles.screen} contentContainerStyle={styles.content}>
+          <View style={styles.rowBetween}>
+            {(['Angel One', 'Upstox'] as const).map(name => (
+              <Pressable key={name} accessibilityRole="button"
+                accessibilityState={{ selected: broker === name }}
+                onPress={() => setBroker(name)}
+                style={{ flex: 1, padding: 12, borderRadius: 12, alignItems: 'center',
+                  backgroundColor: broker === name ? colors.primary : colors.surface }}>
+                <Text style={{ fontWeight: '700', color: broker === name ? colors.primaryText : colors.text }}>
+                  {name}
+                </Text>
+              </Pressable>
+            ))}
+          </View>
+          {broker === 'Upstox' ? <UpstoxOrders symbol={selectedIpo?.symbol} /> : <>
+          <View style={[styles.card, { backgroundColor: colors.surface, borderColor: colors.border }]}>
+            <Text style={[styles.sectionTitle, { color: colors.text }]}>Angel One • Manual results</Text>
+            <Text style={{ color: colors.textSecondary, lineHeight: 20 }}>
+              Automatic lookup is unavailable for Angel One. In the Angel One app, go to Home → IPO → IPO Orders.
+              Enter the final status below to interpret it on this device.
+            </Text>
+          </View>
           {/* Top IPO Selector Dropdown */}
           <View
             style={[
@@ -237,11 +249,11 @@ export default function AllotmentScreen() {
           >
             <View style={styles.rowBetween}>
               <Text style={[styles.dropdownLabel, { color: colors.textSecondary }]}>
-                SELECT IPO TO CHECK ALLOTMENT
+                IPO FOR YOUR LOG (OPTIONAL)
               </Text>
               {selectedStatusMeta ? (
                 <Badge
-                  label={selectedStatusMeta.shortLabel}
+                  label={selectedIpo?.status === 'declared' ? 'Results published' : selectedStatusMeta.shortLabel}
                   tone={selectedStatusMeta.tone}
                   dot
                 />
@@ -249,7 +261,7 @@ export default function AllotmentScreen() {
             </View>
 
             <Pressable
-              onPress={() => setDropdownOpen(true)}
+              onPress={() => { setSearch(''); setDropdownOpen(true); }}
               disabled={ipos.length === 0}
               style={({ pressed }) => [
                 styles.dropdownBtn,
@@ -265,14 +277,14 @@ export default function AllotmentScreen() {
                   style={[styles.dropdownValue, { color: colors.text }]}
                   numberOfLines={1}
                 >
-                  {selectedIpo ? selectedIpo.companyName : 'No IPOs available'}
+                  {selectedIpo ? selectedIpo.companyName : ipos.length ? 'Select your IPO' : liveFeed.loading ? 'Loading IPOs…' : 'Calendar unavailable'}
                 </Text>
                 {selectedIpo && selectedRegistrar ? (
                   <Text
                     style={[styles.dropdownSub, { color: colors.textMuted }]}
                     numberOfLines={1}
                   >
-                    {selectedIpo.category} • {selectedRegistrar.shortName} •{' '}
+                    {selectedIpo.category} • {selectedRegistrar.isExchange ? 'Unknown registrar' : selectedRegistrar.shortName} •{' '}
                     {formatRelativeAllotment(selectedIpo.allotmentDate, selectedIpo.status)}
                   </Text>
                 ) : null}
@@ -284,44 +296,14 @@ export default function AllotmentScreen() {
               />
             </Pressable>
 
-            {selectedIpo && selectedRegistrar ? (
-              <View style={styles.dropdownActions}>
-                <Pressable
-                  onPress={() =>
-                    handleOpen(
-                      selectedIpo.customRegistrarUrl || selectedRegistrar.allotmentUrl,
-                      selectedRegistrar.shortName
-                    )
-                  }
-                  style={[styles.primaryBtn, { backgroundColor: colors.primary }]}
-                >
-                  <Ionicons name="open-outline" size={16} color={colors.primaryText} />
-                  <Text
-                    style={[styles.primaryBtnText, { color: colors.primaryText }]}
-                    numberOfLines={1}
-                  >
-                    Open {selectedRegistrar.shortName} Portal
-                  </Text>
-                </Pressable>
-
-                <Pressable
-                  onPress={() => handleOpen(REGISTRARS.bse.allotmentUrl, 'BSE India')}
-                  style={[
-                    styles.bseIconBtn,
-                    { backgroundColor: colors.surfaceSubtle, borderColor: colors.border },
-                  ]}
-                  accessibilityLabel="Open BSE India fallback"
-                >
-                  <Ionicons name="globe-outline" size={18} color={colors.textSecondary} />
-                </Pressable>
-              </View>
-            ) : null}
           </View>
 
+          <PersonalAllotment key={JSON.stringify([ipoId, activeProfile?.id])} ipo={selectedIpo} />
+          {selectedIpo && profiles.length > 0 && <>
           {/* Saved PAN Allotment Status Cards for the selected IPO */}
           <View style={styles.panHeaderRow}>
             <Text style={[styles.sectionTitle, { color: colors.text }]}>
-              PAN Allotment Status ({profiles.length})
+              Saved results ({profiles.length})
             </Text>
             <Pressable
               onPress={() => {
@@ -337,60 +319,6 @@ export default function AllotmentScreen() {
             </Pressable>
           </View>
 
-          {!selectedIpo ? (
-            <View
-              style={[
-                styles.emptyPanCard,
-                { backgroundColor: colors.surface, borderColor: colors.border },
-              ]}
-            >
-              <Text style={[styles.rowTitle, { color: colors.text }]}>
-                No IPO selected
-              </Text>
-              <Text style={[styles.emptyText, { color: colors.textMuted }]}>
-                Add an IPO from the IPO tab to check allotment status.
-              </Text>
-            </View>
-          ) : profiles.length === 0 ? (
-            <View
-              style={[
-                styles.emptyPanCard,
-                { backgroundColor: colors.surface, borderColor: colors.border },
-              ]}
-            >
-              <Ionicons name="card-outline" size={34} color={colors.textMuted} />
-              <Text style={[styles.rowTitle, { color: colors.text }]}>
-                No saved PAN cards yet
-              </Text>
-              <Text
-                style={[
-                  styles.emptyText,
-                  { color: colors.textMuted, textAlign: 'center' },
-                ]}
-              >
-                Add your name and PAN card to check & mark allotment status for {selectedIpo.companyName}.
-              </Text>
-              <Pressable
-                onPress={() => {
-                  setEditingProfile(null);
-                  setProfileModalOpen(true);
-                }}
-                style={[
-                  styles.addPanBtn,
-                  {
-                    backgroundColor: colors.primary,
-                    paddingHorizontal: 18,
-                    marginTop: 4,
-                  },
-                ]}
-              >
-                <Ionicons name="person-add" size={15} color={colors.primaryText} />
-                <Text style={[styles.addPanBtnText, { color: colors.primaryText }]}>
-                  Add First PAN
-                </Text>
-              </Pressable>
-            </View>
-          ) : (
             <View style={{ gap: Spacing.md }}>
               {profiles.map((profile) => {
                 const res = getResult(selectedIpo.id, profile.id);
@@ -515,10 +443,11 @@ export default function AllotmentScreen() {
                 );
               })}
             </View>
-          )}
+          </>}
+          </>}
         </ScrollView>
       ) : (
-        <ScrollView style={styles.screen} contentContainerStyle={styles.content}>
+        <ScrollView keyboardShouldPersistTaps="handled" style={styles.screen} contentContainerStyle={styles.content}>
           <View style={styles.panHeaderRow}>
             <Text style={[styles.sectionTitle, { color: colors.text }]}>
               Saved PANs ({profiles.length})
@@ -746,17 +675,21 @@ export default function AllotmentScreen() {
               </Pressable>
             </View>
 
-            <ScrollView contentContainerStyle={styles.modalList}>
-              {ipos.map((ipo, idx) => {
+            <TextInput value={search} onChangeText={setSearch}
+              placeholder="Search company or symbol" placeholderTextColor={colors.textMuted}
+              style={{ color: colors.text, padding: 14 }} />
+            <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.modalList}>
+              {!choices.length && <Text style={{ color: colors.textMuted }}>No matching IPOs</Text>}
+              {choices.map((ipo, idx) => {
                 const isSelected = selectedIpo?.id === ipo.id;
                 const reg = getRegistrar(ipo.registrarId);
                 const meta = getIpoStatusMeta(ipo.status);
-                const isLast = idx === ipos.length - 1;
+                const isLast = idx === choices.length - 1;
                 return (
                   <Pressable
                     key={ipo.id}
                     onPress={() => {
-                      setSelectedIpoId(ipo.id);
+                      router.setParams({ ipoId: ipo.id });
                       setDropdownOpen(false);
                     }}
                     style={({ pressed }) => [

@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useState } from 'react';
 import {
   KeyboardAvoidingView,
   Modal,
@@ -25,43 +25,25 @@ interface ProfileFormModalProps {
 
 const DEMAT_OPTIONS: DematType[] = ['CDSL', 'NSDL', 'Not Set'];
 
-export function ProfileFormModal({
+export function ProfileFormModal(props: ProfileFormModalProps) {
+  return props.visible ? <Form {...props} /> : null;
+}
+
+function Form({
   visible,
   editingProfile,
   onClose,
   onSave,
 }: ProfileFormModalProps) {
   const { colors } = useAppTheme();
-  const [label, setLabel] = useState('');
-  const [fullName, setFullName] = useState('');
-  const [pan, setPan] = useState('');
-  const [dematType, setDematType] = useState<DematType>('CDSL');
-  const [dpClientId, setDpClientId] = useState('');
-  const [applicationNumber, setApplicationNumber] = useState('');
-  const [brokerNote, setBrokerNote] = useState('');
+  const [label, setLabel] = useState(editingProfile?.label ?? '');
+  const [fullName, setFullName] = useState(editingProfile?.fullName ?? '');
+  const [pan, setPan] = useState(editingProfile?.pan ?? '');
+  const [dematType, setDematType] = useState<DematType>(editingProfile?.dematType ?? 'CDSL');
+  const [dpClientId, setDpClientId] = useState(editingProfile?.dpClientId ?? '');
+  const [applicationNumber, setApplicationNumber] = useState(editingProfile?.applicationNumber ?? '');
+  const [brokerNote, setBrokerNote] = useState(editingProfile?.brokerNote ?? '');
   const [error, setError] = useState<string | null>(null);
-
-  useEffect(() => {
-    if (!visible) return;
-    if (editingProfile) {
-      setLabel(editingProfile.label);
-      setFullName(editingProfile.fullName ?? '');
-      setPan(editingProfile.pan);
-      setDematType(editingProfile.dematType);
-      setDpClientId(editingProfile.dpClientId ?? '');
-      setApplicationNumber(editingProfile.applicationNumber ?? '');
-      setBrokerNote(editingProfile.brokerNote ?? '');
-    } else {
-      setLabel('');
-      setFullName('');
-      setPan('');
-      setDematType('CDSL');
-      setDpClientId('');
-      setApplicationNumber('');
-      setBrokerNote('');
-    }
-    setError(null);
-  }, [editingProfile, visible]);
 
   const handleSubmit = () => {
     const cleanLabel = label.trim();
@@ -74,12 +56,18 @@ export function ProfileFormModal({
       setError('Enter a valid 10-character PAN (format: ABCDE1234F).');
       return;
     }
+    const account = dpClientId.trim().toUpperCase();
+    if (account && ((dematType === 'CDSL' && !/^\d{16}$/.test(account)) ||
+      (dematType === 'NSDL' && !/^IN\d{14}$/.test(account)))) {
+      setError(dematType === 'CDSL' ? 'Enter the 16-digit Demat ID.' : 'Enter IN followed by 14 digits.');
+      return;
+    }
     onSave({
       label: cleanLabel,
       fullName: fullName.trim() || undefined,
       pan: cleanPan,
       dematType,
-      dpClientId: dpClientId.trim() || undefined,
+      dpClientId: account || undefined,
       applicationNumber: applicationNumber.trim() || undefined,
       brokerNote: brokerNote.trim() || undefined,
     });
@@ -201,7 +189,7 @@ export function ProfileFormModal({
             </View>
 
             <Field
-              label="DP / Client ID / BO ID (optional)"
+              label="Full Demat ID (optional)"
               placeholder={dematType === 'NSDL' ? 'IN300XXX12345678' : '12081600XXXXXXXX'}
               value={dpClientId}
               autoCapitalize="characters"

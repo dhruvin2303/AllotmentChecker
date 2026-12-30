@@ -1,6 +1,8 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
+  Platform,
+  Share,
   Pressable,
   RefreshControl,
   ScrollView,
@@ -21,12 +23,12 @@ import {
   formatInr,
   formatRelativeAllotment,
   formatShortDate,
-  isListingCompleted,
+  daysUntil,
 } from '@/src/utils/validators';
 
 type TopTab = 'upcoming' | 'open_closed' | 'allotted';
 
-const TOP_TABS: Array<{ id: TopTab; label: string }> = [
+const TOP_TABS: { id: TopTab; label: string }[] = [
   { id: 'open_closed', label: 'Open/Closed' },
   { id: 'allotted', label: 'Allotted/Listed' },
   { id: 'upcoming', label: 'Upcoming' },
@@ -67,9 +69,9 @@ function formatSubBadge(sub: string | undefined, status: IpoItem['status']): str
   return status === 'upcoming' ? 'Soon' : '—';
 }
 
-function computeMinAmount(priceBand: string, lotSize: number): string {
-  const nums = priceBand.match(/\d+(?:\.\d+)?/g);
-  if (!nums || nums.length === 0 || lotSize <= 0) return '—';
+function computeMinAmount(priceBand: string, lotSize?: number): string {
+  const nums = priceBand.replace(/,/g, "").match(/\d+(?:\.\d+)?/g);
+  if (!nums || nums.length === 0 || !lotSize || lotSize <= 0) return '—';
   const upper = Number.parseFloat(nums[nums.length - 1] ?? '0');
   if (!Number.isFinite(upper) || upper <= 0) return '—';
   return formatInr(Math.round(upper * lotSize));
@@ -91,6 +93,8 @@ export default function HomeScreen() {
     liveFeed,
     refreshLiveIpos,
     watchedIpoIds,
+    watchOnly,
+    setWatchOnly,
     displayName,
     addCustomIpo,
     toggleWatchIpo,
@@ -102,12 +106,18 @@ export default function HomeScreen() {
   const [segment, setSegment] = useState<'Mainboard' | 'SME'>('Mainboard');
   const [searchOpen, setSearchOpen] = useState(false);
   const [query, setQuery] = useState('');
+  const [now, setNow] = useState(Date.now);
+  useEffect(() => {
+    const timer = setInterval(() => setNow(Date.now()), 60000);
+    return () => clearInterval(timer);
+  }, []);
   const [refreshing, setRefreshing] = useState(false);
   const [showAddModal, setShowAddModal] = useState(false);
 
   const { groupedSections, mainboardCount, smeCount } = useMemo(() => {
     const q = query.trim().toLowerCase();
     const matchesSearch = (ipo: IpoItem) => {
+      if (watchOnly && !watchedIpoIds.includes(ipo.id)) return false;
       if (!q) return true;
       return (
         ipo.companyName.toLowerCase().includes(q) ||
@@ -119,14 +129,8 @@ export default function HomeScreen() {
 
     const matchesTab = (ipo: IpoItem) => {
       if (activeTab === 'upcoming') return ipo.status === 'upcoming';
-      if (activeTab === 'allotted') {
-        return ipo.status === 'declared' && isListingCompleted(ipo.listingDate);
-      }
-      // Open/Closed: Open (awaiting) OR Closed until listing day passes (<= listingDate)
-      return (
-        ipo.status === 'awaiting' ||
-        (ipo.status === 'declared' && !isListingCompleted(ipo.listingDate))
-      );
+      if (activeTab === 'allotted') return ipo.status === 'declared';
+      return ipo.status === 'awaiting';
     };
 
     const tabPool = ipos.filter((i) => matchesSearch(i) && matchesTab(i));
@@ -150,25 +154,22 @@ export default function HomeScreen() {
       };
     }
 
-    // Open/Closed: Closed stays here through listing day, then moves to Allotted/Listed
-    const awaiting = list.filter((i) => i.status === 'awaiting');
-    const closed = list.filter(
-      (i) => i.status === 'declared' && !isListingCompleted(i.listingDate)
-    );
-    const sections: Array<{ title: string; items: IpoItem[] }> = [];
+    const isClosed = (i: IpoItem) => i.closed || (i.bidEnd
+      ? i.bidEnd <= now : (daysUntil(i.closeDate) ?? 0) < 0);
+    const awaiting = list.filter(i => !isClosed(i) && !i.archived && (!i.isCustom || i.closeDate));
+    const undated = list.filter(i => !isClosed(i) && !awaiting.includes(i));
+    const closed = list.filter(isClosed);
+    const sections: { title: string; items: IpoItem[] }[] = [];
     if (awaiting.length > 0) sections.push({ title: 'Open', items: awaiting });
+    if (undated.length) sections.push({ title: 'Awaiting updates', items: undated });
     if (closed.length > 0) sections.push({ title: 'Closed', items: closed });
     return { mainboardCount: mbCount, smeCount: smCount, groupedSections: sections };
-  }, [activeTab, ipos, query, segment]);
+  }, [activeTab, ipos, query, segment, watchedIpoIds, watchOnly, now]);
 
   const onRefresh = async () => {
     setRefreshing(true);
     await refreshLiveIpos();
     setRefreshing(false);
-    showToast(
-      liveFeed.isLive ? 'Refreshed from free IPO API feed' : 'Sync attempted',
-      'info'
-    );
   };
 
   if (!hydrated) {
@@ -189,7 +190,7 @@ export default function HomeScreen() {
       {/* Top Header matching screenshot */}
       <View style={[styles.topHeader, { backgroundColor: colors.tabBar }]}>
         <Text style={[styles.headerTitle, { color: colors.text }]} numberOfLines={1}>
-          Hey, {displayName}!!
+          {displayName ? `Hey, ${displayName}!` : 'IPO Bar'}
         </Text>
         <View style={styles.headerActions}>
           <Pressable
@@ -219,6 +220,14 @@ export default function HomeScreen() {
           </Pressable>
         </View>
       </View>
+
+      <Pressable
+        onPress={() => router.navigate({ pathname: '/(tabs)/allotment', params: { section: 'check' } })}
+        style={{ backgroundColor: colors.primary, marginHorizontal: 16, marginVertical: 6,
+          borderRadius: 12, padding: 12, alignItems: 'center' }}
+      >
+        <Text style={{ color: colors.primaryText, fontWeight: '800' }}>Check my IPO allotment</Text>
+      </Pressable>
 
       {/* Optional collapsible Search bar */}
       {searchOpen ? (
@@ -363,7 +372,7 @@ export default function HomeScreen() {
           })}
         </View>
 
-        {/* Free API Live Feed Status Strip */}
+        {/* Calendar refresh and cache status */}
         <Pressable
           onPress={onRefresh}
           style={[
@@ -388,10 +397,10 @@ export default function HomeScreen() {
           />
           <Text style={[styles.feedText, { color: colors.textSecondary }]} numberOfLines={1}>
             {liveFeed.loading
-              ? 'Loading live IPO data from free API...'
-              : liveFeed.isLive
-              ? `API Feed • ${liveFeed.count} IPOs • ${liveFeed.updatedDisplay ?? ''}`
-              : 'Showing starter data • Tap to retry free API'}
+              ? 'Refreshing Groww calendar…'
+              : liveFeed.updatedDisplay
+              ? `${liveFeed.isLive ? 'Groww • fetched' : 'Offline • cached'} ${liveFeed.updatedDisplay}`
+              : 'Calendar unavailable • Tap to retry'}
           </Text>
           <Ionicons
             name="refresh"
@@ -399,6 +408,11 @@ export default function HomeScreen() {
             color={liveFeed.isLive ? colors.success : colors.primary}
           />
         </Pressable>
+        {watchOnly && (
+          <Pressable onPress={() => setWatchOnly(false)}>
+            <Text style={{ color: colors.primary }}>Watching only • Show all IPOs</Text>
+          </Pressable>
+        )}
         {groupedSections.length === 0 ||
         groupedSections.every((s) => s.items.length === 0) ? (
           <View
@@ -409,10 +423,10 @@ export default function HomeScreen() {
           >
             <Ionicons name="folder-open-outline" size={34} color={colors.textMuted} />
             <Text style={[styles.emptyTitle, { color: colors.text }]}>
-              No IPOs here yet
+              {liveFeed.loading ? 'Loading IPOs…' : 'No matching IPOs'}
             </Text>
             <Text style={[styles.emptyDesc, { color: colors.textMuted }]}>
-              Tap the options button at the top right to add a live IPO.
+              Try another tab or add an IPO manually.
             </Text>
             <Pressable
               onPress={() => setShowAddModal(true)}
@@ -465,7 +479,7 @@ export default function HomeScreen() {
                       <Pressable
                         onPress={() =>
                           isClosedSection
-                            ? router.push('/(tabs)/allotment')
+                            ? router.navigate({ pathname: '/(tabs)/allotment', params: { section: 'check' } })
                             : onRefresh()
                         }
                         style={styles.sectionActionLink}
@@ -486,7 +500,7 @@ export default function HomeScreen() {
                             { color: colors.primary },
                           ]}
                         >
-                          {isOpenSection ? 'Live subscription' : 'Check allotment'}
+                          {isOpenSection ? 'Refresh subscriptions' : 'Check allotment'}
                         </Text>
                         <Ionicons
                           name="chevron-forward"
@@ -503,9 +517,9 @@ export default function HomeScreen() {
                     {section.items.map((ipo) => {
                       const logoTone = getLogoPalette(ipo.id);
                       const watched = watchedIpoIds.includes(ipo.id);
-                      const minAmount = computeMinAmount(ipo.priceBand, ipo.lotSize);
-                      const isLive = ipo.status === 'awaiting';
-                      const shareText = `${ipo.companyName} IPO (${ipo.category}) • Price: ${compactPriceBand(ipo.priceBand)} • Lot: ${ipo.lotSize} • Issue: ${ipo.issueSize} • Subs: ${formatSubBadge(ipo.subscriptionTotal, ipo.status)}`;
+                      const minAmount = computeMinAmount(ipo.priceBand, ipo.minimumQuantity);
+                      const isLive = isOpenSection;
+                      const shareText = `${ipo.companyName} IPO (${ipo.category}) • Price: ${compactPriceBand(ipo.priceBand)} • Lot: ${ipo.lotSize ?? 'TBA'} • Issue: ${ipo.issueSize} • Subs: ${formatSubBadge(ipo.subscriptionTotal, ipo.status)}`;
 
                       return (
                         <Pressable
@@ -595,7 +609,7 @@ export default function HomeScreen() {
                                       },
                                     ]}
                                   >
-                                    {isLive ? 'Live' : 'Closed'}
+                                    {isLive ? 'Open' : 'Closed'}
                                   </Text>
                                 </View>
 
@@ -611,19 +625,8 @@ export default function HomeScreen() {
                                   ]}
                                   numberOfLines={1}
                                 >
-                                  {isLive
-                                    ? `${formatDateRange(ipo.openDate, ipo.closeDate)} • `
-                                    : `Allot ${formatShortDate(ipo.allotmentDate)} • `}
-                                  <Text
-                                    style={{
-                                      color: isLive ? '#F87171' : colors.warning,
-                                      fontWeight: '600',
-                                    }}
-                                  >
-                                    {isLive
-                                      ? `Closes ${formatShortDate(ipo.closeDate)}`
-                                      : `List ${formatShortDate(ipo.listingDate)}`}
-                                  </Text>
+                                  {isLive ? formatDateRange(ipo.openDate, ipo.closeDate)
+                                    : `Allot ${formatShortDate(ipo.allotmentDate)} • List ${formatShortDate(ipo.listingDate)}`}
                                 </Text>
                               </View>
                             </View>
@@ -631,19 +634,23 @@ export default function HomeScreen() {
                             <Pressable
                               onPress={(e) => {
                                 e.stopPropagation();
-                                copyToClipboard(shareText, `${ipo.companyName} details`);
+                                if (Platform.OS === 'web') {
+                                  copyToClipboard(shareText, 'IPO details');
+                                } else {
+                                  Share.share({ message: shareText }).catch(() => showToast('Sharing failed', 'danger'));
+                                }
                               }}
                               hitSlop={8}
                               style={[
                                 styles.shareCircleBtn,
                                 { backgroundColor: colors.surfaceSubtle },
                               ]}
-                              accessibilityLabel="Share IPO details"
+                              accessibilityLabel={Platform.OS === 'web' ? 'Copy IPO details' : 'Share IPO details'}
                             >
                               <Ionicons
-                                name={watched ? 'notifications' : 'share-social-outline'}
+                                name={Platform.OS === 'web' ? 'copy-outline' : 'share-social-outline'}
                                 size={17}
-                                color={colors.primary}
+                                color={watched ? colors.success : colors.primary}
                               />
                             </Pressable>
                           </View>
@@ -680,7 +687,7 @@ export default function HomeScreen() {
                                   style={[styles.metricValue, { color: colors.text }]}
                                   numberOfLines={1}
                                 >
-                                  {ipo.lotSize}
+                                  {ipo.lotSize ?? 'TBA'}
                                 </Text>
                               </View>
                               <View style={styles.metricCell}>
@@ -745,7 +752,7 @@ export default function HomeScreen() {
                                   <Pressable
                                     onPress={(e) => {
                                       e.stopPropagation();
-                                      router.push(`/ipo/${ipo.id}`);
+                                      router.navigate({ pathname: '/(tabs)/allotment', params: { section: 'check', ipoId: ipo.id } });
                                     }}
                                     style={styles.applyYellowBtn}
                                   >
@@ -776,12 +783,10 @@ export default function HomeScreen() {
                       const logoTone = getLogoPalette(ipo.id);
                       const watched = watchedIpoIds.includes(ipo.id);
                       const subText =
-                        ipo.status === 'declared'
-                          ? isListingCompleted(ipo.listingDate)
-                            ? `Listed • ${formatShortDate(ipo.listingDate)}`
-                            : `Closed • Listing ${formatShortDate(ipo.listingDate)}`
-                          : ipo.status === 'awaiting'
-                          ? formatRelativeAllotment(ipo.allotmentDate, ipo.status)
+                        ipo.archived ? 'Saved record • No longer in calendar'
+                          : ipo.status === 'awaiting' ? formatRelativeAllotment(ipo.allotmentDate, ipo.status)
+                          : ipo.listed ? `Listed • ${formatShortDate(ipo.listingDate)}`
+                          : ipo.status === 'declared' ? formatRelativeAllotment(ipo.allotmentDate, ipo.status)
                           : `Opens ${formatShortDate(ipo.openDate)} • Allot ${formatShortDate(ipo.allotmentDate)}`;
 
                       return (
@@ -900,7 +905,7 @@ export default function HomeScreen() {
         >
           <Ionicons name="add-circle-outline" size={18} color={colors.primary} />
           <Text style={[styles.addFooterText, { color: colors.primary }]}>
-            Track a Live IPO
+            Track an IPO manually
           </Text>
         </Pressable>
       </ScrollView>

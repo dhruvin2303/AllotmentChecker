@@ -15,14 +15,15 @@ interface AppSplashScreenProps {
 }
 
 export function AppSplashScreen({ ready, onFinish }: AppSplashScreenProps) {
-  const containerOpacity = useRef(new Animated.Value(1)).current;
-  const logoOpacity = useRef(new Animated.Value(0)).current;
-  const logoScale = useRef(new Animated.Value(0.9)).current;
+  const [containerOpacity] = useState(() => new Animated.Value(1));
+  const [logoOpacity] = useState(() => new Animated.Value(0));
+  const [logoScale] = useState(() => new Animated.Value(0.9));
   const onFinishRef = useRef(onFinish);
-  onFinishRef.current = onFinish;
+  useEffect(() => { onFinishRef.current = onFinish; }, [onFinish]);
 
   const [minTimeDone, setMinTimeDone] = useState(false);
-  const [fadingOut, setFadingOut] = useState(false);
+  const [timedOut, setFadingOut] = useState(false);
+  const fadingOut = timedOut || (minTimeDone && ready);
 
   const useNativeDriver = Platform.OS !== 'web';
 
@@ -59,13 +60,6 @@ export function AppSplashScreen({ ready, onFinish }: AppSplashScreenProps) {
       clearTimeout(safetyTimer);
     };
   }, [logoOpacity, logoScale, useNativeDriver]);
-
-  // Begin fade-out once both min duration and hydration complete
-  useEffect(() => {
-    if (minTimeDone && ready) {
-      setFadingOut(true);
-    }
-  }, [minTimeDone, ready]);
 
   // Fade out and unmount cleanly (with hard timeout in case animation callback skips on web)
   useEffect(() => {

@@ -19,23 +19,23 @@ export function maskPan(pan: string): string {
 
 export function isValidIsoDate(value: string): boolean {
   if (!DATE_REGEX.test(value.trim())) return false;
-  const parsed = new Date(`${value.trim()}T00:00:00`);
-  return !Number.isNaN(parsed.getTime());
+  const parsed = new Date(`${value.trim()}T00:00:00Z`);
+  return Number.isFinite(parsed.getTime()) && parsed.toISOString().startsWith(value.trim());
 }
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
 export function formatShortDate(isoDate: string): string {
-  if (!isValidIsoDate(isoDate)) return isoDate;
+  if (!isValidIsoDate(isoDate)) return isoDate || 'TBA';
   const [y, m, d] = isoDate.split('-').map(Number);
-  if (!y || !m || !d) return isoDate;
+  if (!y || !m || !d) return isoDate || 'TBA';
   return `${d} ${MONTHS[m - 1] ?? ''}`;
 }
 
 export function formatFullDate(isoDate: string): string {
-  if (!isValidIsoDate(isoDate)) return isoDate;
+  if (!isValidIsoDate(isoDate)) return isoDate || 'TBA';
   const [y, m, d] = isoDate.split('-').map(Number);
-  if (!y || !m || !d) return isoDate;
+  if (!y || !m || !d) return isoDate || 'TBA';
   return `${d} ${MONTHS[m - 1] ?? ''} ${y}`;
 }
 
@@ -98,7 +98,7 @@ export function parseSafeHttpUrl(url: string | undefined): string | null {
   if (!trimmed) return null;
   try {
     const parsed = new URL(trimmed);
-    if (parsed.protocol === 'https:' || parsed.protocol === 'http:') {
+    if (parsed.protocol === 'https:' && !parsed.username && !parsed.password) {
       return parsed.toString();
     }
     return null;
@@ -109,24 +109,15 @@ export function parseSafeHttpUrl(url: string | undefined): string | null {
 
 export function daysUntil(isoDate: string): number | null {
   if (!isValidIsoDate(isoDate)) return null;
-  const target = new Date(`${isoDate}T00:00:00`);
-  const now = new Date();
-  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  const target = new Date(`${isoDate}T00:00:00Z`);
+  const ist = new Date(Date.now() + 19800000).toISOString().slice(0, 10);
+  const today = new Date(ist);
   const diffMs = target.getTime() - today.getTime();
   return Math.round(diffMs / (1000 * 60 * 60 * 24));
 }
 
-/**
- * Returns true strictly after the IPO's listing day has passed.
- * While diff >= 0 (before or on listing day), a declared/closed IPO stays in "Closed".
- * Once diff < 0 (after listing day), it moves automatically into "Allotted/Listed".
- */
-export function isListingCompleted(listingDate: string): boolean {
-  const diff = daysUntil(listingDate);
-  return diff !== null && diff < 0;
-}
-
 export function formatRelativeAllotment(isoDate: string, status: IpoStatus): string {
+  if (!isoDate) return status === 'declared' ? 'Declared' : 'Date TBA';
   if (status === 'declared') return `Declared (${formatShortDate(isoDate)})`;
   const diff = daysUntil(isoDate);
   if (diff === null) return formatShortDate(isoDate);

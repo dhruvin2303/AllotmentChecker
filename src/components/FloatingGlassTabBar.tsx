@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   Animated,
   Easing,
@@ -44,7 +44,7 @@ export function FloatingGlassTabBar({
 }: TabBarProps) {
   const { colors, isDark } = useAppTheme();
   const [trackWidth, setTrackWidth] = useState(0);
-  const slideAnim = useRef(new Animated.Value(state.index)).current;
+  const [slideAnim] = useState(() => new Animated.Value(state.index));
 
   useEffect(() => {
     if (Platform.OS === 'web') return;

@@ -1,19 +1,21 @@
-import { DarkTheme, DefaultTheme, Stack, ThemeProvider } from 'expo-router';
+import { DarkTheme, DefaultTheme, Stack, ThemeProvider, router } from 'expo-router';
+import * as Notifications from 'expo-notifications';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect, useMemo, useState } from 'react';
-import { Platform, View } from 'react-native';
+import { Platform, Text, View } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import 'react-native-reanimated';
-
-if (Platform.OS === 'web') {
-  require('@/src/theme/web.css');
-}
 
 import { AppSplashScreen } from '@/src/components/AppSplashScreen';
 import { ToastBanner } from '@/src/components/ToastBanner';
 import { AppProvider, useApp } from '@/src/context/AppContext';
 import { AppThemeProvider, useAppTheme } from '@/src/context/ThemeContext';
+
+if (Platform.OS === 'web') {
+  // eslint-disable-next-line @typescript-eslint/no-require-imports -- native builds omit the web stylesheet
+  require('@/src/theme/web.css');
+}
 
 export { ErrorBoundary } from 'expo-router';
 
@@ -39,9 +41,23 @@ export default function RootLayout() {
   );
 }
 
+function NotificationNavigation() {
+  const response = Notifications.useLastNotificationResponse();
+  const { hydrated, getIpoById } = useApp();
+  useEffect(() => {
+    if (!response || !hydrated) return;
+    const id = response.notification.request.content.data?.ipoId;
+    Notifications.clearLastNotificationResponse();
+    if (typeof id === 'string' && getIpoById(id)) {
+      router.push({ pathname: '/ipo/[id]', params: { id } });
+    }
+  }, [response, hydrated, getIpoById]);
+  return null;
+}
+
 function RootLayoutNav() {
   const { colors, isDark } = useAppTheme();
-  const { hydrated } = useApp();
+  const { hydrated, storageAvailable } = useApp();
   const [showSplash, setShowSplash] = useState(true);
 
   const navTheme = useMemo(() => {
@@ -79,7 +95,13 @@ function RootLayoutNav() {
             borderColor: colors.border,
           }}
         >
+          {Platform.OS !== 'web' && <NotificationNavigation />}
           <StatusBar style={showSplash || isDark ? 'light' : 'dark'} />
+          {!storageAvailable && (
+            <Text style={{ padding: 12, color: colors.warning, backgroundColor: colors.surface }}>
+              Local storage unavailable. Changes are temporary. Reopen the app to retry.
+            </Text>
+          )}
           <Stack
             screenOptions={{
               headerStyle: { backgroundColor: colors.tabBar },

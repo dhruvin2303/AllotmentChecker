@@ -25,8 +25,8 @@ export default function ProfilesScreen() {
     profiles,
     activeProfile,
     results,
-    hideSampleIpos,
-    setHideSampleIpos,
+    watchOnly,
+    setWatchOnly,
     addProfile,
     updateProfile,
     deleteProfile,
@@ -45,17 +45,17 @@ export default function ProfilesScreen() {
     };
   }, [results]);
 
-  const confirmLogout = () => {
+  const confirmClear = () => {
     if (Platform.OS === 'web') {
-      resetAllData();
+      if (window.confirm('Clear all saved profiles, IPOs, watchlist and results?')) resetAllData();
       return;
     }
     Alert.alert(
-      'Log Out?',
-      'This will sign you out and clear your saved session data from this device.',
+      'Clear local data?',
+      'Delete all saved profiles, IPOs, watchlist and results?',
       [
         { text: 'Cancel', style: 'cancel' },
-        { text: 'Log Out', style: 'destructive', onPress: () => resetAllData() },
+        { text: 'Clear local data', style: 'destructive', onPress: () => resetAllData() },
       ]
     );
   };
@@ -70,7 +70,7 @@ export default function ProfilesScreen() {
 
   const confirmDelete = (profile: ApplicantProfile) => {
     if (Platform.OS === 'web') {
-      deleteProfile(profile.id);
+      if (window.confirm('Remove profile and its results?')) deleteProfile(profile.id);
       return;
     }
     Alert.alert(
@@ -100,10 +100,10 @@ export default function ProfilesScreen() {
               <Ionicons name="lock-closed" size={20} color={colors.info} />
               <View style={{ flex: 1 }}>
                 <Text style={[styles.securityTitle, { color: colors.text }]}>
-                  100% On-Device PAN Vault
+                  Local PAN profiles
                 </Text>
                 <Text style={[styles.securityDesc, { color: colors.textSecondary }]}>
-                  Save family PANs, Demat IDs, and application numbers locally for 1-tap copy on allotment day. Nothing leaves your phone.
+                  Save family PANs, Demat IDs, and application numbers locally for 1-tap copy on allotment day. Copies and backups may contain sensitive data.
                 </Text>
               </View>
             </View>
@@ -405,15 +405,15 @@ export default function ProfilesScreen() {
               <View style={[styles.settingRow, { borderBottomColor: colors.border }]}>
                 <View style={{ flex: 1 }}>
                   <Text style={[styles.settingLabel, { color: colors.text }]}>
-                    Hide sample starter IPOs
+                    Watchlist only
                   </Text>
                   <Text style={[styles.settingSub, { color: colors.textMuted }]}>
-                    Show only real IPOs you add manually
+                    Filter the IPO tab to watched issues
                   </Text>
                 </View>
                 <Switch
-                  value={hideSampleIpos}
-                  onValueChange={setHideSampleIpos}
+                  value={watchOnly}
+                  onValueChange={setWatchOnly}
                   trackColor={{ true: colors.primary, false: colors.borderStrong }}
                 />
               </View>
@@ -428,20 +428,20 @@ export default function ProfilesScreen() {
                     About & Privacy
                   </Text>
                   <Text style={[styles.settingSub, { color: colors.textMuted }]}>
-                    How IPO Bar handles PANs and official portals
+                    How IPO Bar handles profiles and Upstox data
                   </Text>
                 </View>
                 <Ionicons name="chevron-forward" size={18} color={colors.textMuted} />
               </Pressable>
 
-              <Pressable onPress={confirmLogout} style={styles.settingActionLast}>
+              <Pressable onPress={confirmClear} style={styles.settingActionLast}>
                 <Ionicons name="log-out-outline" size={21} color={colors.danger} />
                 <View style={{ flex: 1 }}>
                   <Text style={[styles.settingLabel, { color: colors.danger }]}>
-                    Log Out
+                    Clear local data
                   </Text>
                   <Text style={[styles.settingSub, { color: colors.textMuted }]}>
-                    Sign out and clear local session on this device
+                    Delete profiles, watchlist and results
                   </Text>
                 </View>
                 <Ionicons name="chevron-forward" size={18} color={colors.danger} />
