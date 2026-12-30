@@ -17,7 +17,7 @@ interface AppSplashScreenProps {
 export function AppSplashScreen({ ready, onFinish }: AppSplashScreenProps) {
   const [containerOpacity] = useState(() => new Animated.Value(1));
   const [logoOpacity] = useState(() => new Animated.Value(0));
-  const [logoScale] = useState(() => new Animated.Value(0.9));
+  const [logoScale] = useState(() => new Animated.Value(0.84));
   const onFinishRef = useRef(onFinish);
   useEffect(() => { onFinishRef.current = onFinish; }, [onFinish]);
 
@@ -32,14 +32,14 @@ export function AppSplashScreen({ ready, onFinish }: AppSplashScreenProps) {
     const entryAnim = Animated.parallel([
       Animated.timing(logoOpacity, {
         toValue: 1,
-        duration: 420,
+        duration: 900,
         easing: Easing.out(Easing.cubic),
         useNativeDriver,
       }),
-      Animated.spring(logoScale, {
+      Animated.timing(logoScale, {
         toValue: 1,
-        friction: 7,
-        tension: 55,
+        duration: 950,
+        easing: Easing.out(Easing.cubic),
         useNativeDriver,
       }),
     ]);
@@ -47,12 +47,12 @@ export function AppSplashScreen({ ready, onFinish }: AppSplashScreenProps) {
 
     const timer = setTimeout(() => {
       setMinTimeDone(true);
-    }, 1200);
+    }, 1500);
 
     // Hard safety fallback: never leave splash screen stuck even if hydration stalls
     const safetyTimer = setTimeout(() => {
       setFadingOut(true);
-    }, 2200);
+    }, 2500);
 
     return () => {
       entryAnim.stop();
@@ -66,7 +66,7 @@ export function AppSplashScreen({ ready, onFinish }: AppSplashScreenProps) {
     if (!fadingOut) return;
     const exitAnim = Animated.timing(containerOpacity, {
       toValue: 0,
-      duration: 320,
+      duration: 420,
       easing: Easing.out(Easing.ease),
       useNativeDriver,
     });
@@ -76,7 +76,7 @@ export function AppSplashScreen({ ready, onFinish }: AppSplashScreenProps) {
 
     const forceFinish = setTimeout(() => {
       onFinishRef.current();
-    }, 380);
+    }, 480);
 
     return () => {
       exitAnim.stop();
