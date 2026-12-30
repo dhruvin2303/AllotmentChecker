@@ -1,0 +1,85 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <defs>
+    <!-- Soft vertical shading using userSpaceOnUse for a silky-smooth fade -->
+    <linearGradient id="barFade" x1="0" y1="660" x2="0" y2="1024" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.14"/>
+      <stop offset="55%" stop-color="#FFFFFF" stop-opacity="0.0"/>
+      <stop offset="100%" stop-color="#000000" stop-opacity="0.42"/>
+    </linearGradient>
+    <clipPath id="canvasClip">
+      <rect width="1024" height="1024"/>
+    </clipPath>
+  </defs>
+
+  <g clip-path="url(#canvasClip)">
+    <!-- Charcoal grey background -->
+    <rect width="1024" height="1024" fill="#2B2F32"/>
+
+    <!-- Full-width ascending bottom bar graph with stepped green shades -->
+    <g>
+      <rect x="0"   y="928" width="74" height="120" rx="14" fill="#14532D"/>
+      <rect x="86"  y="902" width="74" height="146" rx="14" fill="#166534"/>
+      <rect x="172" y="914" width="74" height="134" rx="14" fill="#15803D"/>
+      <rect x="258" y="876" width="74" height="172" rx="14" fill="#16A34A"/>
+      <rect x="344" y="850" width="74" height="198" rx="14" fill="#22C55E"/>
+      <rect x="430" y="866" width="74" height="182" rx="14" fill="#2DC653"/>
+      <rect x="516" y="826" width="74" height="222" rx="14" fill="#39CE41"/>
+      <rect x="602" y="796" width="74" height="252" rx="14" fill="#4CD124"/>
+      <rect x="688" y="810" width="74" height="238" rx="14" fill="#59D612"/>
+      <rect x="774" y="766" width="74" height="282" rx="14" fill="#66DC05"/>
+      <rect x="860" y="720" width="74" height="328" rx="14" fill="#6CE000"/>
+      <rect x="946" y="662" width="78" height="386" rx="14" fill="#7BF014"/>
+
+      <!-- Smooth depth overlay -->
+      <rect x="0"   y="928" width="74" height="120" rx="14" fill="url(#barFade)"/>
+      <rect x="86"  y="902" width="74" height="146" rx="14" fill="url(#barFade)"/>
+      <rect x="172" y="914" width="74" height="134" rx="14" fill="url(#barFade)"/>
+      <rect x="258" y="876" width="74" height="172" rx="14" fill="url(#barFade)"/>
+      <rect x="344" y="850" width="74" height="198" rx="14" fill="url(#barFade)"/>
+      <rect x="430" y="866" width="74" height="182" rx="14" fill="url(#barFade)"/>
+      <rect x="516" y="826" width="74" height="222" rx="14" fill="url(#barFade)"/>
+      <rect x="602" y="796" width="74" height="252" rx="14" fill="url(#barFade)"/>
+      <rect x="688" y="810" width="74" height="238" rx="14" fill="url(#barFade)"/>
+      <rect x="774" y="766" width="74" height="282" rx="14" fill="url(#barFade)"/>
+      <rect x="860" y="720" width="74" height="328" rx="14" fill="url(#barFade)"/>
+      <rect x="946" y="662" width="78" height="386" rx="14" fill="url(#barFade)"/>
+    </g>
+
+    <!-- Upper text: IPO -->
+    <text
+      x="512"
+      y="340"
+      text-anchor="middle"
+      font-family="Arial Rounded MT Bold, Helvetica Neue, Arial, sans-serif"
+      font-size="214"
+      font-weight="700"
+      letter-spacing="22"
+      fill="#FFFFFF"
+    >IPO</text>
+
+    <!-- Classic 1-peak-1-valley rising arrow (matches user sketch) -->
+    <g fill="none" stroke="#6CE000" stroke-linecap="round" stroke-linejoin="round">
+      <polyline
+        points="232,510 424,412 544,504 770,390"
+        stroke-width="32"
+      />
+      <!-- Crisp symmetrical right-up arrowhead -->
+      <polyline
+        points="698,366 786,382 742,464"
+        stroke-width="32"
+      />
+    </g>
+
+    <!-- Lower text: Bar -->
+    <text
+      x="504"
+      y="684"
+      text-anchor="middle"
+      font-family="Arial Rounded MT Bold, Helvetica Neue, Arial, sans-serif"
+      font-size="210"
+      font-weight="700"
+      letter-spacing="8"
+      fill="#FFFFFF"
+    >Bar</text>
+  </g>
+</svg>

@@ -1,0 +1,37 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="820" height="520" viewBox="100 160 820 560">
+  <!-- Upper text: IPO -->
+  <text
+    x="512"
+    y="340"
+    text-anchor="middle"
+    font-family="Arial Rounded MT Bold, Helvetica Neue, Arial, sans-serif"
+    font-size="214"
+    font-weight="700"
+    letter-spacing="22"
+    fill="#FFFFFF"
+  >IPO</text>
+
+  <!-- Classic 1-peak-1-valley rising arrow -->
+  <g fill="none" stroke="#6CE000" stroke-linecap="round" stroke-linejoin="round">
+    <polyline
+      points="232,510 424,412 544,504 770,390"
+      stroke-width="32"
+    />
+    <polyline
+      points="698,366 786,382 742,464"
+      stroke-width="32"
+    />
+  </g>
+
+  <!-- Lower text: Bar -->
+  <text
+    x="504"
+    y="684"
+    text-anchor="middle"
+    font-family="Arial Rounded MT Bold, Helvetica Neue, Arial, sans-serif"
+    font-size="210"
+    font-weight="700"
+    letter-spacing="8"
+    fill="#FFFFFF"
+  >Bar</text>
+</svg>

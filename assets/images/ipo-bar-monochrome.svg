@@ -1,0 +1,42 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <g transform="translate(512,512) scale(0.84) translate(-512,-512)">
+    <text
+      x="516"
+      y="434"
+      text-anchor="middle"
+      font-family="Arial Rounded MT Bold, Helvetica Neue, Arial, sans-serif"
+      font-size="208"
+      font-weight="700"
+      letter-spacing="20"
+      fill="#000000"
+    >IPO</text>
+
+    <g fill="none" stroke="#000000" stroke-linecap="round" stroke-linejoin="round">
+      <polyline
+        points="206,554 316,492 406,554 526,484 616,542 778,478"
+        stroke-width="30"
+      />
+      <polyline
+        points="722,454 806,467 762,538"
+        stroke-width="30"
+      />
+    </g>
+
+    <text
+      x="422"
+      y="730"
+      text-anchor="middle"
+      font-family="Arial Rounded MT Bold, Helvetica Neue, Arial, sans-serif"
+      font-size="200"
+      font-weight="700"
+      letter-spacing="6"
+      fill="#000000"
+    >Bar</text>
+
+    <g fill="#000000">
+      <rect x="636" y="668" width="32" height="62" rx="8"/>
+      <rect x="688" y="628" width="32" height="102" rx="8"/>
+      <rect x="740" y="584" width="32" height="146" rx="8"/>
+    </g>
+  </g>
+</svg>
