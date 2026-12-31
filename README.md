@@ -4,9 +4,17 @@ The Expo app tracks public Indian IPOs and keeps a separate result log for each 
 
 ## Data and deployment
 
-The native app reads [Groww’s public IPO calendar](https://groww.in/ipo) directly. The web app uses the same parser through the Expo Router endpoint `GET /ipos`. Deploy web with Expo server output and the API route enabled. Static file hosting alone cannot refresh the calendar.
+The Expo Router server route `GET /ipos` uses **[IndianAPI](https://indianapi.in)** (`GET https://stock.indianapi.in/ipo`) as the primary live IPO calendar feed when `INDIAN_API_KEY` is configured on the server. If `INDIAN_API_KEY` is unset or IndianAPI fails, it automatically falls back to [Groww’s public IPO calendar](https://groww.in/ipo).
 
-The adapter reads embedded page data. Changes to Groww’s HTML or field names can interrupt refreshes. It fetches up to ten detail pages for open or recently closed offers and matches their symbols before accepting dates or registrar information. The web server caches responses for five minutes. The app refreshes on launch, on returning to the foreground, every fifteen minutes while active, and on demand. The timestamp records retrieval time. Subscription figures can lag the market.
+Copy `.env.example` to `.env.local` and set your key:
+
+```sh
+INDIAN_API_KEY=your_indianapi_key_here
+```
+
+Never commit `.env.local`, embed your key in client code, or prefix it with `EXPO_PUBLIC_`. On native builds (iOS/Android), set `EXPO_PUBLIC_API_BASE_URL` to your deployed Expo server URL so devices fetch `/ipos` through the server route; otherwise native falls back directly to Groww’s public IPO page. Deploy web with Expo server output and the API route enabled. Static file hosting alone cannot refresh the calendar.
+
+The Groww fallback reads embedded page data. Changes to Groww’s HTML or field names can interrupt refreshes. It fetches up to twelve detail pages for open or recently closed offers and matches their symbols before accepting dates or registrar information. The web server caches responses for five minutes. The app refreshes on launch, on returning to the foreground, every fifteen minutes while active, and on demand. The timestamp records retrieval time. Subscription figures can lag the market.
 
 Missing values remain unavailable. Minimum amounts use the upper offer price times the published minimum bid quantity. A closed offer remains awaiting until the source reports an announcement or listing. The calendar does not provide GMP. Local reminders use 9 AM India time on the expected date and depend on device permissions. There is no background market polling.
 

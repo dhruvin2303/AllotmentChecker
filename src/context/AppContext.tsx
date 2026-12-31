@@ -44,6 +44,7 @@ export interface LiveFeedMeta {
   updatedDisplay: string | null;
   sourceCount: number;
   count: number;
+  source: 'indianapi' | 'groww' | null;
   error: string | null;
 }
 
@@ -138,6 +139,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     updatedDisplay: null,
     sourceCount: 0,
     count: 0,
+    source: null,
     error: null,
   });
   const [toast, setToast] = useState<ToastMessage | null>(null);
@@ -213,10 +215,20 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         const tracked = new Set([...prev.watchedIpoIds, ...Object.values(prev.results).map(r => r.ipoId)]);
         const history = prev.calendar?.ipos.filter(i => tracked.has(i.id) && !ids.has(i.id))
           .map(i => ({ ...i, archived: true })) ?? [];
-        return { ...prev, calendar: { ...result, ipos: [...result.ipos, ...history] } };
+        return {
+          ...prev,
+          calendar: { ipos: [...result.ipos, ...history], fetchedAt: result.fetchedAt },
+        };
       });
-      setLiveFeed({ isLive: true, loading: false, updatedDisplay: result.fetchedAt,
-        count: result.ipos.length, sourceCount: 1, error: null });
+      setLiveFeed({
+        isLive: true,
+        loading: false,
+        updatedDisplay: result.fetchedAt,
+        count: result.ipos.length,
+        sourceCount: 1,
+        source: result.source ?? null,
+        error: null,
+      });
     } catch {
       setLiveFeed(prev => ({ ...prev, isLive: false, loading: false, error: 'Refresh failed' }));
     } finally {
