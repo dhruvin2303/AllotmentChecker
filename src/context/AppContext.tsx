@@ -11,6 +11,7 @@ import * as Clipboard from 'expo-clipboard';
 import * as Haptics from 'expo-haptics';
 import { AppState, Platform } from 'react-native';
 import { fetchLiveIpos } from '@/src/services/ipoApi';
+import { saveUserLogin } from '@/src/services/usersApi';
 import {
   clearAppData,
   DEFAULT_PERSISTED_DATA,
@@ -68,7 +69,7 @@ interface AppContextValue {
   email: string;
   setEmail: (email: string) => void;
   isLoggedIn: boolean;
-  loginWithPhone: (phone: string) => void;
+  loginWithPhone: (phone: string, name?: string) => void;
   logout: () => void;
   notificationsEnabled: boolean;
   reminderIds: Record<string, string>;
@@ -494,13 +495,22 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const loginWithPhone = useCallback(
-    (phone: string) => {
+    (phone: string, name?: string) => {
+      const cleanPhone = phone.trim();
+      const cleanName = name?.trim();
       setData((prev) => ({
         ...prev,
         isLoggedIn: true,
-        phoneNumber: phone.trim(),
+        phoneNumber: cleanPhone,
+        ...(cleanName ? { displayName: cleanName } : {}),
       }));
       showToast('Logged in successfully', 'success');
+
+      if (cleanName) {
+        saveUserLogin({ name: cleanName, phone: cleanPhone }).catch(() => {
+          showToast('Saved locally; could not sync login to server.', 'warning');
+        });
+      }
     },
     [showToast]
   );

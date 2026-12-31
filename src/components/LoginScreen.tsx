@@ -24,17 +24,21 @@ const TEMP_OTP = '2323';
 
 export function LoginScreen() {
   const { colors } = useAppTheme();
-  const { loginWithPhone, showToast, phoneNumber } = useApp();
+  const { loginWithPhone, showToast, phoneNumber, greetingName } = useApp();
 
   const initialDigits = phoneNumber.replace(/\D/g, '').slice(-10);
   const [step, setStep] = useState<'phone' | 'otp'>('phone');
+  const [userName, setUserName] = useState(greetingName);
   const [phoneDigits, setPhoneDigits] = useState(initialDigits);
   const [otpInput, setOtpInput] = useState('');
   const [generatedOtp, setGeneratedOtp] = useState(TEMP_OTP);
   const [resendTimer, setResendTimer] = useState(0);
   const [error, setError] = useState<string | null>(null);
 
+  const cleanUserName = userName.trim().replace(/\s+/g, ' ');
+  const isNameValid = cleanUserName.length >= 2;
   const isPhoneValid = phoneDigits.length === 10;
+  const isFormReady = isNameValid && isPhoneValid;
   const isOtpReady = otpInput.length === 4;
 
   useEffect(() => {
@@ -50,7 +54,7 @@ export function LoginScreen() {
   };
 
   const handleSendOtp = () => {
-    if (!isPhoneValid) return;
+    if (!isFormReady) return;
     setGeneratedOtp(TEMP_OTP);
     setOtpInput('');
     setError(null);
@@ -75,7 +79,7 @@ export function LoginScreen() {
       return;
     }
     setError(null);
-    loginWithPhone(`+91 ${formatIndianPhone(phoneDigits)}`);
+    loginWithPhone(`+91 ${formatIndianPhone(phoneDigits)}`, cleanUserName);
   };
 
   return (
@@ -98,8 +102,8 @@ export function LoginScreen() {
           </Text>
           <Text style={[styles.subtitle, { color: colors.textMuted }]}>
             {step === 'phone'
-              ? 'Enter your mobile number to continue to your profile.'
-              : `Enter the 4-digit OTP for +91 ${formatIndianPhone(phoneDigits)}`}
+              ? 'Enter your name and mobile number to continue to your profile.'
+              : `Enter the 4-digit OTP for ${cleanUserName} (+91 ${formatIndianPhone(phoneDigits)})`}
           </Text>
         </View>
 
@@ -111,6 +115,53 @@ export function LoginScreen() {
         >
           {step === 'phone' ? (
             <>
+              <Text style={[styles.label, { color: colors.textSecondary }]}>
+                User Name
+              </Text>
+              <View
+                style={[
+                  styles.phoneInputWrap,
+                  {
+                    backgroundColor: colors.surfaceSubtle,
+                    borderColor: isNameValid ? colors.primary : colors.border,
+                  },
+                ]}
+              >
+                <Ionicons
+                  name="person-outline"
+                  size={18}
+                  color={colors.textMuted}
+                />
+                <TextInput
+                  value={userName}
+                  onChangeText={(text) => {
+                    setUserName(text);
+                    if (error) setError(null);
+                  }}
+                  placeholder="Enter your full name"
+                  placeholderTextColor={colors.textMuted}
+                  autoCapitalize="words"
+                  autoCorrect={false}
+                  maxLength={80}
+                  autoFocus
+                  style={[styles.phoneInput, { color: colors.text }]}
+                  accessibilityLabel="User name"
+                />
+                {userName.length > 0 ? (
+                  <Pressable
+                    onPress={() => setUserName('')}
+                    hitSlop={8}
+                    accessibilityLabel="Clear user name"
+                  >
+                    <Ionicons
+                      name="close-circle"
+                      size={18}
+                      color={colors.textMuted}
+                    />
+                  </Pressable>
+                ) : null}
+              </View>
+
               <Text style={[styles.label, { color: colors.textSecondary }]}>
                 Mobile Number
               </Text>
@@ -141,7 +192,6 @@ export function LoginScreen() {
                   placeholderTextColor={colors.textMuted}
                   keyboardType="phone-pad"
                   maxLength={10}
-                  autoFocus
                   style={[styles.phoneInput, { color: colors.text }]}
                   accessibilityLabel="Mobile number"
                 />
@@ -161,19 +211,21 @@ export function LoginScreen() {
               </View>
 
               <Text style={[styles.helperText, { color: colors.textMuted }]}>
-                {isPhoneValid
-                  ? 'Number looks good — tap Get OTP to continue.'
-                  : `${phoneDigits.length}/10 digits entered`}
+                {!isNameValid
+                  ? 'Enter at least 2 characters for your name.'
+                  : isPhoneValid
+                    ? 'Details look good — tap Get OTP to continue.'
+                    : `${phoneDigits.length}/10 digits entered`}
               </Text>
 
               <Pressable
                 onPress={handleSendOtp}
-                disabled={!isPhoneValid}
+                disabled={!isFormReady}
                 accessibilityRole="button"
-                accessibilityState={{ disabled: !isPhoneValid }}
+                accessibilityState={{ disabled: !isFormReady }}
                 style={({ pressed }) => [
                   styles.primaryBtn,
-                  isPhoneValid
+                  isFormReady
                     ? {
                         backgroundColor: colors.primary,
                         opacity: pressed ? 0.85 : 1,
@@ -189,7 +241,7 @@ export function LoginScreen() {
                   style={[
                     styles.primaryBtnText,
                     {
-                      color: isPhoneValid ? colors.primaryText : colors.textMuted,
+                      color: isFormReady ? colors.primaryText : colors.textMuted,
                     },
                   ]}
                 >

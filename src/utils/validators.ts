@@ -66,7 +66,7 @@ export function getResultStatusMeta(status: AllotmentResultStatus): {
     case 'not_applied':
       return { label: 'Not Applied', tone: 'neutral' };
     case 'rejected':
-      return { label: 'Rejected Application', tone: 'warning' };
+      return { label: 'Application Rejected', tone: 'warning' };
     case 'pending':
       return { label: 'Pending', tone: 'neutral' };
   }

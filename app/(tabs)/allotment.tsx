@@ -28,16 +28,41 @@ import {
   maskPan,
 } from '@/src/utils/validators';
 
-const STATUS_OPTIONS: Array<{
+const STATUS_OPTIONS: {
   id: AllotmentResultStatus;
   label: string;
   shortLabel: string;
+  subtitle: string;
   icon: keyof typeof Ionicons.glyphMap;
-}> = [
-  { id: 'allotted', label: 'Allotted', shortLabel: 'Allotted', icon: 'checkmark-circle' },
-  { id: 'not_allotted', label: 'Not Allotted', shortLabel: 'Not Allotted', icon: 'close-circle' },
-  { id: 'not_applied', label: 'Not Applied', shortLabel: 'Not Applied', icon: 'remove-circle' },
-  { id: 'rejected', label: 'Rejected Application', shortLabel: 'Rejected App', icon: 'warning' },
+}[] = [
+  {
+    id: 'allotted',
+    label: 'Allotted',
+    shortLabel: 'Allotted',
+    subtitle: 'Shares allotted to this PAN',
+    icon: 'checkmark-circle',
+  },
+  {
+    id: 'not_allotted',
+    label: 'Not Allotted',
+    shortLabel: 'Not Allotted',
+    subtitle: 'No shares allotted for this IPO',
+    icon: 'close-circle',
+  },
+  {
+    id: 'rejected',
+    label: 'Application Rejected',
+    shortLabel: 'Application Rejected',
+    subtitle: 'This application was rejected',
+    icon: 'warning',
+  },
+  {
+    id: 'not_applied',
+    label: 'Not Applied',
+    shortLabel: 'Not Applied',
+    subtitle: 'No application submitted for this IPO',
+    icon: 'remove-circle',
+  },
 ];
 
 export default function AllotmentScreen() {
@@ -120,33 +145,33 @@ export default function AllotmentScreen() {
     );
   };
 
-  const getOptionColors = (status: AllotmentResultStatus, isActive: boolean) => {
-    const activeFg = colors.primaryText;
+  const getOptionColors = (status: AllotmentResultStatus) => {
     switch (status) {
       case 'allotted':
         return {
-          bg: isActive ? colors.success : colors.successSoft,
-          fg: isActive ? activeFg : colors.success,
-          border: isActive ? colors.success : 'transparent',
+          bg: colors.successSoft,
+          fg: colors.success,
+          border: colors.success,
         };
       case 'not_allotted':
         return {
-          bg: isActive ? colors.danger : colors.dangerSoft,
-          fg: isActive ? activeFg : colors.danger,
-          border: isActive ? colors.danger : 'transparent',
+          bg: colors.dangerSoft,
+          fg: colors.danger,
+          border: colors.danger,
         };
       case 'rejected':
         return {
-          bg: isActive ? colors.warning : colors.warningSoft,
-          fg: isActive ? activeFg : colors.warning,
-          border: isActive ? colors.warning : 'transparent',
+          bg: colors.warningSoft,
+          fg: colors.warning,
+          border: colors.warning,
         };
       case 'not_applied':
+      case 'pending':
       default:
         return {
-          bg: isActive ? colors.borderStrong : colors.surfaceSubtle,
-          fg: isActive ? colors.text : colors.textSecondary,
-          border: isActive ? colors.borderStrong : colors.border,
+          bg: colors.surfaceSubtle,
+          fg: colors.textSecondary,
+          border: colors.borderStrong,
         };
     }
   };
@@ -407,7 +432,16 @@ export default function AllotmentScreen() {
                 const status = res?.status ?? 'pending';
                 const statusMeta = getResultStatusMeta(status);
                 const isRevealed = Boolean(revealedIds[profile.id]);
+                const isEditing = Boolean(editingStatusIds[profile.id]);
                 const borderColor = getCardBorderColor(status);
+                const chosenOption = STATUS_OPTIONS.find((o) => o.id === status);
+                const statusTone = getOptionColors(status);
+                const displaySubtitle =
+                  status === 'allotted' && res?.sharesAllotted
+                    ? `${res.sharesAllotted} ${res.sharesAllotted === 1 ? 'share' : 'shares'} allotted to this PAN`
+                    : chosenOption?.subtitle ?? 'No status recorded yet';
+                const displayIcon: keyof typeof Ionicons.glyphMap =
+                  chosenOption?.icon ?? 'time-outline';
 
                 return (
                   <View
@@ -422,9 +456,9 @@ export default function AllotmentScreen() {
                       },
                     ]}
                   >
-                    {/* Top: Name + PAN Card */}
+                    {/* Top: Applicant Name + Masked PAN + Copy Button */}
                     <View style={styles.panBoxTop}>
-                      <View style={{ flex: 1, gap: 3 }}>
+                      <View style={{ flex: 1, gap: 4 }}>
                         <Text style={[styles.panBoxName, { color: colors.text }]}>
                           {profile.fullName || profile.label}
                         </Text>
@@ -442,6 +476,7 @@ export default function AllotmentScreen() {
                               }))
                             }
                             hitSlop={8}
+                            accessibilityLabel={isRevealed ? 'Hide PAN' : 'Show PAN'}
                           >
                             <Ionicons
                               name={isRevealed ? 'eye-off-outline' : 'eye-outline'}
@@ -452,81 +487,124 @@ export default function AllotmentScreen() {
                         </View>
                       </View>
 
-                      <View style={styles.panBoxTopRight}>
-                        <Badge label={statusMeta.label} tone={statusMeta.tone} />
-                        <Pressable
-                          onPress={() =>
-                            copyToClipboard(profile.pan, `${profile.label} PAN`)
-                          }
+                      <Pressable
+                        onPress={() =>
+                          copyToClipboard(profile.pan, `${profile.label} PAN`)
+                        }
+                        style={[
+                          styles.copySmallBtn,
+                          { backgroundColor: colors.primary },
+                        ]}
+                      >
+                        <Ionicons
+                          name="copy-outline"
+                          size={13}
+                          color={colors.primaryText}
+                        />
+                        <Text
                           style={[
-                            styles.copySmallBtn,
-                            { backgroundColor: colors.primary },
+                            styles.copySmallBtnText,
+                            { color: colors.primaryText },
                           ]}
                         >
-                          <Ionicons
-                            name="copy-outline"
-                            size={13}
-                            color={colors.primaryText}
-                          />
-                          <Text
-                            style={[
-                              styles.copySmallBtnText,
-                              { color: colors.primaryText },
-                            ]}
-                          >
-                            Copy PAN
-                          </Text>
-                        </Pressable>
-                      </View>
+                          Copy PAN
+                        </Text>
+                      </Pressable>
                     </View>
 
-                    {/* Bottom: single active status banner (or 4-option picker when pending / changing) */}
-                    {status !== 'pending' && !editingStatusIds[profile.id] ? (
-                      (() => {
-                        const chosen =
-                          STATUS_OPTIONS.find((o) => o.id === status) ?? STATUS_OPTIONS[0]!;
-                        const tone = getOptionColors(chosen.id, true);
-                        return (
-                          <View
-                            style={[
-                              styles.singleStatusFooter,
-                              { borderTopColor: colors.border },
-                            ]}
-                          >
+                    {/* Bottom: single clear allotment status box (expands picker on tap) */}
+                    {!isEditing ? (
+                      <View
+                        style={[
+                          styles.singleStatusFooter,
+                          { borderTopColor: colors.border },
+                        ]}
+                      >
+                        <View
+                          style={[
+                            styles.singleStatusBar,
+                            {
+                              backgroundColor: statusTone.bg,
+                              borderColor:
+                                status === 'pending' ? colors.border : statusTone.border,
+                            },
+                          ]}
+                        >
+                          <View style={styles.singleStatusLeft}>
                             <View
                               style={[
-                                styles.singleStatusBar,
-                                {
-                                  backgroundColor: tone.bg,
-                                  borderColor: tone.border,
-                                },
+                                styles.statusIconCircle,
+                                { backgroundColor: colors.surface },
                               ]}
                             >
-                              <View style={styles.singleStatusLeft}>
-                                <Ionicons name={chosen.icon} size={17} color={tone.fg} />
-                                <Text style={[styles.singleStatusText, { color: tone.fg }]}>
-                                  {chosen.label}
-                                </Text>
-                              </View>
-                              <Pressable
-                                onPress={() =>
-                                  setEditingStatusIds((prev) => ({
-                                    ...prev,
-                                    [profile.id]: true,
-                                  }))
-                                }
-                                hitSlop={8}
-                                style={styles.changeStatusBtn}
+                              <Ionicons
+                                name={displayIcon}
+                                size={18}
+                                color={statusTone.fg}
+                              />
+                            </View>
+                            <View style={{ flex: 1, gap: 1 }}>
+                              <Text
+                                style={[
+                                  styles.singleStatusLabel,
+                                  { color: colors.textMuted },
+                                ]}
                               >
-                                <Ionicons name="create-outline" size={14} color={tone.fg} />
-                                <Text style={[styles.changeStatusText, { color: tone.fg }]}>
-                                  Change
-                                </Text>
-                              </Pressable>
+                                ALLOTMENT STATUS
+                              </Text>
+                              <Text
+                                style={[
+                                  styles.singleStatusText,
+                                  { color: statusTone.fg },
+                                ]}
+                                numberOfLines={1}
+                              >
+                                {statusMeta.label}
+                              </Text>
+                              <Text
+                                style={[
+                                  styles.singleStatusSub,
+                                  { color: colors.textSecondary },
+                                ]}
+                                numberOfLines={1}
+                              >
+                                {displaySubtitle}
+                              </Text>
                             </View>
                           </View>
-                        );
-                      })()
+
+                          <Pressable
+                            onPress={() =>
+                              setEditingStatusIds((prev) => ({
+                                ...prev,
+                                [profile.id]: true,
+                              }))
+                            }
+                            hitSlop={8}
+                            style={[
+                              styles.changeStatusBtn,
+                              {
+                                backgroundColor: colors.surface,
+                                borderColor: colors.borderStrong,
+                              },
+                            ]}
+                          >
+                            <Ionicons
+                              name="create-outline"
+                              size={13}
+                              color={colors.text}
+                            />
+                            <Text
+                              style={[
+                                styles.changeStatusText,
+                                { color: colors.text },
+                              ]}
+                            >
+                              {status === 'pending' ? 'Set Status' : 'Change'}
+                            </Text>
+                          </Pressable>
+                        </View>
+                      </View>
                     ) : (
                       <View
                         style={[
@@ -534,37 +612,66 @@ export default function AllotmentScreen() {
                           { borderTopColor: colors.border },
                         ]}
                       >
-                        {STATUS_OPTIONS.map((opt) => {
-                          const active = status === opt.id;
-                          const tone = getOptionColors(opt.id, active);
-                          return (
-                            <Pressable
-                              key={opt.id}
-                              onPress={() => {
-                                setResult(selectedIpo.id, profile.id, opt.id);
-                                setEditingStatusIds((prev) => ({
-                                  ...prev,
-                                  [profile.id]: false,
-                                }));
-                              }}
-                              style={[
-                                styles.statusOptionBtn,
-                                {
-                                  backgroundColor: tone.bg,
-                                  borderColor: tone.border,
-                                },
-                              ]}
-                            >
-                              <Ionicons name={opt.icon} size={14} color={tone.fg} />
-                              <Text
-                                style={[styles.statusOptionText, { color: tone.fg }]}
-                                numberOfLines={1}
+                        <Text
+                          style={[
+                            styles.pickerHeading,
+                            { color: colors.textMuted },
+                          ]}
+                        >
+                          Select allotment status
+                        </Text>
+                        <View style={styles.pickerGrid}>
+                          {STATUS_OPTIONS.map((opt) => {
+                            const active = status === opt.id;
+                            const tone = getOptionColors(opt.id);
+                            return (
+                              <Pressable
+                                key={opt.id}
+                                onPress={() => {
+                                  setResult(selectedIpo.id, profile.id, opt.id);
+                                  setEditingStatusIds((prev) => ({
+                                    ...prev,
+                                    [profile.id]: false,
+                                  }));
+                                }}
+                                style={[
+                                  styles.statusOptionBtn,
+                                  {
+                                    backgroundColor: tone.bg,
+                                    borderColor: active ? tone.border : colors.border,
+                                    borderWidth: active ? 1.5 : 1,
+                                  },
+                                ]}
                               >
-                                {opt.shortLabel}
-                              </Text>
-                            </Pressable>
-                          );
-                        })}
+                                <Ionicons name={opt.icon} size={15} color={tone.fg} />
+                                <Text
+                                  style={[styles.statusOptionText, { color: tone.fg }]}
+                                  numberOfLines={1}
+                                >
+                                  {opt.shortLabel}
+                                </Text>
+                              </Pressable>
+                            );
+                          })}
+                        </View>
+                        <Pressable
+                          onPress={() =>
+                            setEditingStatusIds((prev) => ({
+                              ...prev,
+                              [profile.id]: false,
+                            }))
+                          }
+                          style={styles.cancelPickerBtn}
+                        >
+                          <Text
+                            style={[
+                              styles.cancelPickerText,
+                              { color: colors.textMuted },
+                            ]}
+                          >
+                            Cancel
+                          </Text>
+                        </Pressable>
                       </View>
                     )}
                   </View>
@@ -1072,12 +1179,22 @@ const styles = StyleSheet.create({
     fontWeight: '700',
   },
   statusFooter: {
+    gap: 8,
+    paddingHorizontal: Spacing.md,
+    paddingVertical: 12,
+    borderTopWidth: 1,
+  },
+  pickerHeading: {
+    fontSize: 11,
+    fontWeight: '700',
+    letterSpacing: 0.4,
+    textTransform: 'uppercase',
+    paddingHorizontal: 2,
+  },
+  pickerGrid: {
     flexDirection: 'row',
     flexWrap: 'wrap',
-    gap: 6,
-    paddingHorizontal: Spacing.md,
-    paddingVertical: 11,
-    borderTopWidth: 1,
+    gap: 8,
   },
   statusOptionBtn: {
     flexGrow: 1,
@@ -1085,47 +1202,73 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 5,
-    paddingVertical: 8,
+    gap: 6,
+    paddingVertical: 10,
     paddingHorizontal: 8,
     borderRadius: Radii.sm,
-    borderWidth: 1,
   },
   statusOptionText: {
     fontSize: 12,
     fontWeight: '700',
   },
+  cancelPickerBtn: {
+    alignSelf: 'center',
+    paddingHorizontal: 14,
+    paddingVertical: 4,
+  },
+  cancelPickerText: {
+    fontSize: 12,
+    fontWeight: '600',
+  },
   singleStatusFooter: {
     paddingHorizontal: Spacing.md,
-    paddingVertical: 11,
+    paddingVertical: 12,
     borderTopWidth: 1,
   },
   singleStatusBar: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingHorizontal: 14,
-    paddingVertical: 10,
-    borderRadius: Radii.sm,
+    gap: 10,
+    paddingHorizontal: 12,
+    paddingVertical: 11,
+    borderRadius: Radii.md,
     borderWidth: 1,
   },
   singleStatusLeft: {
+    flex: 1,
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 7,
+    gap: 10,
+  },
+  statusIconCircle: {
+    width: 34,
+    height: 34,
+    borderRadius: 17,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  singleStatusLabel: {
+    fontSize: 9.5,
+    fontWeight: '700',
+    letterSpacing: 0.6,
   },
   singleStatusText: {
-    fontSize: 13.5,
+    fontSize: 15,
     fontWeight: '800',
+  },
+  singleStatusSub: {
+    fontSize: 11.5,
+    fontWeight: '500',
   },
   changeStatusBtn: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 4,
-    paddingHorizontal: 8,
-    paddingVertical: 3,
-    borderRadius: 6,
-    backgroundColor: 'rgba(0,0,0,0.12)',
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: Radii.sm,
+    borderWidth: 1,
   },
   changeStatusText: {
     fontSize: 11.5,

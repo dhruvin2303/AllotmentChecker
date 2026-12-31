@@ -14,6 +14,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useApp } from '@/src/context/AppContext';
 import { useAppTheme } from '@/src/context/ThemeContext';
+import { updateUserOnServer } from '@/src/services/usersApi';
 import { Radii, Spacing } from '@/src/theme/tokens';
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -70,6 +71,13 @@ export default function EditProfileScreen() {
     setPhoneNumber(cleanPhone);
     setEmail(cleanEmail);
     showToast('Profile updated', 'success');
+
+    const digits = cleanPhone.replace(/\D/g, '');
+    if (cleanName.length >= 2 && (digits.length === 10 || (digits.length === 12 && digits.startsWith('91')))) {
+      updateUserOnServer({ name: cleanName, phone: cleanPhone }).catch(() => {
+        showToast('Saved locally; could not sync profile to server.', 'warning');
+      });
+    }
     handleBack();
   };
 

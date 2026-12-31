@@ -97,6 +97,15 @@ test('parses flat array responses wrapped in data and rejects empty payloads', (
   assert.equal(feed.ipos[0].status, 'upcoming');
   assert.equal(feed.ipos[0].category, 'SME');
 
+  const preApply = parseIndianApiIpos({
+    pre_apply: [{ symbol: 'PREAPP', name: 'Pre Apply Ltd', is_sme: false }],
+    listed: [{ symbol: 'GAINCO', name: 'Gain Co', listing_price: 115, listing_gains: 15 }],
+  });
+  assert.equal(preApply.ipos.length, 2);
+  assert.equal(preApply.ipos[0].status, 'upcoming');
+  assert.match(preApply.ipos[1].notes ?? '', /Listing price ₹115/);
+  assert.match(preApply.ipos[1].notes ?? '', /Listing gain \+15%/);
+
   assert.throws(() => parseIndianApiIpos({ upcoming: [], active: [], closed: [] }), /no IPO records/);
   assert.throws(() => parseIndianApiIpos('bad payload'), /unexpected response/);
 });

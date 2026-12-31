@@ -304,12 +304,23 @@ function normalizeRow(
   const registrarId = resolveRegistrar(registrarLink, registrarName);
 
   const noteParts: string[] = [];
-  if (listingPrice !== undefined && listingPrice > 0) {
+  const extra = readString(raw, 'additional_text', 'additionalText', 'notes');
+  const extraLower = extra?.toLowerCase() ?? '';
+  if (listingPrice !== undefined && listingPrice > 0 && !extraLower.includes('listed at')) {
     noteParts.push(`Listing price ₹${listingPrice}`);
   }
-  const listingGain = readString(raw, 'listing_gains', 'listing_gain', 'listingGain');
-  if (listingGain) noteParts.push(`Listing gain ${listingGain}`);
-  const extra = readString(raw, 'additional_text', 'additionalText', 'notes');
+  const listingGainStr = readString(raw, 'listing_gains', 'listing_gain', 'listingGain');
+  const listingGainNum = !listingGainStr
+    ? readNumber(raw, 'listing_gains', 'listing_gain', 'listingGain')
+    : undefined;
+  if (!extraLower.includes('gain')) {
+    if (listingGainStr) {
+      noteParts.push(`Listing gain ${listingGainStr}`);
+    } else if (listingGainNum !== undefined) {
+      const sign = listingGainNum > 0 ? '+' : '';
+      noteParts.push(`Listing gain ${sign}${Number(listingGainNum.toFixed(2))}%`);
+    }
+  }
   if (extra) noteParts.push(extra.length > 160 ? `${extra.slice(0, 157)}...` : extra);
   if (registrarName && registrarId === 'bse') {
     noteParts.push(`Registrar: ${registrarName}`);
@@ -357,7 +368,7 @@ export function parseIndianApiIpos(
     const groups: [string[], IndianApiStage][] = [
       [['active', 'open', 'ongoing', 'current'], 'open'],
       [['closed'], 'closed'],
-      [['upcoming'], 'upcoming'],
+      [['upcoming', 'pre_apply', 'preApply'], 'upcoming'],
       [['listed', 'recently_listed', 'recentlyListed'], 'listed'],
     ];
     for (const [keys, stage] of groups) {
