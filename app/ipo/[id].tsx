@@ -12,6 +12,7 @@ import {
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { Badge } from '@/src/components/Badge';
+import { CompanyLogo } from '@/src/components/CompanyLogo';
 import { ProfileFormModal } from '@/src/components/ProfileFormModal';
 import { getRegistrar } from '@/src/data/registrars';
 import { useApp } from '@/src/context/AppContext';
@@ -145,10 +146,22 @@ export default function IpoDetailScreen() {
           {ipo.isCustom ? <Badge label="Custom" tone="info" /> : null}
         </View>
 
-        <Text style={[styles.companyName, { color: colors.text }]}>{ipo.companyName}</Text>
-        <Text style={[styles.registrarLine, { color: colors.textSecondary }]}>
-          Registrar: <Text style={{ fontWeight: '700', color: colors.text }}>{registrar.isExchange ? 'Unconfirmed' : registrar.name}</Text>
-        </Text>
+        <View style={styles.headerTopRow}>
+          <CompanyLogo
+            id={ipo.id}
+            name={ipo.companyName}
+            logoUrl={ipo.logoUrl}
+            size={56}
+            radius={14}
+            borderColor={colors.border}
+          />
+          <View style={{ flex: 1, gap: 4 }}>
+            <Text style={[styles.companyName, { color: colors.text }]}>{ipo.companyName}</Text>
+            <Text style={[styles.registrarLine, { color: colors.textSecondary }]}>
+              Registrar: <Text style={{ fontWeight: '700', color: colors.text }}>{registrar.isExchange ? 'Unconfirmed' : registrar.name}</Text>
+            </Text>
+          </View>
+        </View>
 
         {/* Key Info Grid */}
         <View
@@ -550,6 +563,11 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     flexWrap: 'wrap',
     gap: 6,
+  },
+  headerTopRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.md,
   },
   companyName: {
     fontSize: 22,

@@ -17,6 +17,9 @@ export const DEFAULT_PERSISTED_DATA: PersistedAppData = {
   },
   watchOnly: false,
   displayName: '',
+  phoneNumber: '',
+  email: '',
+  isLoggedIn: false,
 };
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -57,6 +60,9 @@ export function sanitizePersistedData(raw: unknown): PersistedAppData {
       : { enabled: false, reminderIds: {} },
     watchOnly: Boolean(raw.watchOnly),
     displayName: typeof raw.displayName === 'string' && !(raw.version === 1 && raw.displayName === 'Dhruvin') ? raw.displayName : '',
+    phoneNumber: typeof raw.phoneNumber === 'string' ? raw.phoneNumber : '',
+    email: typeof raw.email === 'string' ? raw.email : '',
+    isLoggedIn: Boolean(raw.isLoggedIn),
   };
 }
 

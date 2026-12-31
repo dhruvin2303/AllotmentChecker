@@ -80,7 +80,7 @@ function RootLayoutNav() {
       <View
         style={{
           flex: 1,
-          backgroundColor: Platform.OS === 'web' ? (isDark ? '#0B0E11' : '#E2E8F0') : colors.background,
+          backgroundColor: Platform.OS === 'web' ? (isDark ? '#171B20' : '#DFE4EA') : colors.background,
           alignItems: Platform.OS === 'web' ? 'center' : 'stretch',
         }}
       >
@@ -123,6 +123,12 @@ function RootLayoutNav() {
               options={{
                 title: 'Settings',
                 headerBackTitle: 'Profile',
+              }}
+            />
+            <Stack.Screen
+              name="edit-profile"
+              options={{
+                headerShown: false,
               }}
             />
             <Stack.Screen name="modal" options={{ presentation: 'modal', title: 'About' }} />

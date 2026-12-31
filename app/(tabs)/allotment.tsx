@@ -13,6 +13,7 @@ import {
 import { router, useLocalSearchParams } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { Badge } from '@/src/components/Badge';
+import { CompanyLogo } from '@/src/components/CompanyLogo';
 import { ProfileFormModal } from '@/src/components/ProfileFormModal';
 import { useApp } from '@/src/context/AppContext';
 import { useAppTheme } from '@/src/context/ThemeContext';
@@ -66,6 +67,7 @@ export default function AllotmentScreen() {
   const [profileModalOpen, setProfileModalOpen] = useState(false);
   const [editingProfile, setEditingProfile] = useState<ApplicantProfile | null>(null);
   const [revealedIds, setRevealedIds] = useState<Record<string, boolean>>({});
+  const [editingStatusIds, setEditingStatusIds] = useState<Record<string, boolean>>({});
 
   const declaredIpos = useMemo(
     () => ipos.filter((i) => i.status === 'declared'),
@@ -286,6 +288,16 @@ export default function AllotmentScreen() {
                 },
               ]}
             >
+              {selectedIpo ? (
+                <CompanyLogo
+                  id={selectedIpo.id}
+                  name={selectedIpo.companyName}
+                  logoUrl={selectedIpo.logoUrl}
+                  size={38}
+                  radius={10}
+                  borderColor={colors.border}
+                />
+              ) : null}
               <View style={{ flex: 1, gap: 2 }}>
                 <Text
                   style={[styles.dropdownValue, { color: colors.text }]}
@@ -313,39 +325,6 @@ export default function AllotmentScreen() {
                 color={colors.primary}
               />
             </Pressable>
-
-            {selectedIpo && selectedRegistrar ? (
-              <View style={styles.dropdownActions}>
-                <Pressable
-                  onPress={() =>
-                    handleOpen(
-                      selectedIpo.customRegistrarUrl || selectedRegistrar.allotmentUrl,
-                      selectedRegistrar.shortName
-                    )
-                  }
-                  style={[styles.primaryBtn, { backgroundColor: colors.primary }]}
-                >
-                  <Ionicons name="open-outline" size={16} color={colors.primaryText} />
-                  <Text
-                    style={[styles.primaryBtnText, { color: colors.primaryText }]}
-                    numberOfLines={1}
-                  >
-                    Open {selectedRegistrar.shortName} Portal
-                  </Text>
-                </Pressable>
-
-                <Pressable
-                  onPress={() => handleOpen(REGISTRARS.bse.allotmentUrl, 'BSE India')}
-                  style={[
-                    styles.bseIconBtn,
-                    { backgroundColor: colors.surfaceSubtle, borderColor: colors.border },
-                  ]}
-                  accessibilityLabel="Open BSE India fallback"
-                >
-                  <Ionicons name="globe-outline" size={18} color={colors.textSecondary} />
-                </Pressable>
-              </View>
-            ) : null}
           </View>
 
           {/* Saved PAN Allotment Status Cards for the selected IPO */}
@@ -501,45 +480,93 @@ export default function AllotmentScreen() {
                       </View>
                     </View>
 
-                    {/* Bottom: Allotted / Not Allotted / Not Applied / Rejected App */}
-                    <View
-                      style={[
-                        styles.statusFooter,
-                        { borderTopColor: colors.border },
-                      ]}
-                    >
-                      {STATUS_OPTIONS.map((opt) => {
-                        const active = status === opt.id;
-                        const tone = getOptionColors(opt.id, active);
+                    {/* Bottom: single active status banner (or 4-option picker when pending / changing) */}
+                    {status !== 'pending' && !editingStatusIds[profile.id] ? (
+                      (() => {
+                        const chosen =
+                          STATUS_OPTIONS.find((o) => o.id === status) ?? STATUS_OPTIONS[0]!;
+                        const tone = getOptionColors(chosen.id, true);
                         return (
-                          <Pressable
-                            key={opt.id}
-                            onPress={() =>
-                              setResult(
-                                selectedIpo.id,
-                                profile.id,
-                                active ? 'pending' : opt.id
-                              )
-                            }
+                          <View
                             style={[
-                              styles.statusOptionBtn,
-                              {
-                                backgroundColor: tone.bg,
-                                borderColor: tone.border,
-                              },
+                              styles.singleStatusFooter,
+                              { borderTopColor: colors.border },
                             ]}
                           >
-                            <Ionicons name={opt.icon} size={14} color={tone.fg} />
-                            <Text
-                              style={[styles.statusOptionText, { color: tone.fg }]}
-                              numberOfLines={1}
+                            <View
+                              style={[
+                                styles.singleStatusBar,
+                                {
+                                  backgroundColor: tone.bg,
+                                  borderColor: tone.border,
+                                },
+                              ]}
                             >
-                              {opt.shortLabel}
-                            </Text>
-                          </Pressable>
+                              <View style={styles.singleStatusLeft}>
+                                <Ionicons name={chosen.icon} size={17} color={tone.fg} />
+                                <Text style={[styles.singleStatusText, { color: tone.fg }]}>
+                                  {chosen.label}
+                                </Text>
+                              </View>
+                              <Pressable
+                                onPress={() =>
+                                  setEditingStatusIds((prev) => ({
+                                    ...prev,
+                                    [profile.id]: true,
+                                  }))
+                                }
+                                hitSlop={8}
+                                style={styles.changeStatusBtn}
+                              >
+                                <Ionicons name="create-outline" size={14} color={tone.fg} />
+                                <Text style={[styles.changeStatusText, { color: tone.fg }]}>
+                                  Change
+                                </Text>
+                              </Pressable>
+                            </View>
+                          </View>
                         );
-                      })}
-                    </View>
+                      })()
+                    ) : (
+                      <View
+                        style={[
+                          styles.statusFooter,
+                          { borderTopColor: colors.border },
+                        ]}
+                      >
+                        {STATUS_OPTIONS.map((opt) => {
+                          const active = status === opt.id;
+                          const tone = getOptionColors(opt.id, active);
+                          return (
+                            <Pressable
+                              key={opt.id}
+                              onPress={() => {
+                                setResult(selectedIpo.id, profile.id, opt.id);
+                                setEditingStatusIds((prev) => ({
+                                  ...prev,
+                                  [profile.id]: false,
+                                }));
+                              }}
+                              style={[
+                                styles.statusOptionBtn,
+                                {
+                                  backgroundColor: tone.bg,
+                                  borderColor: tone.border,
+                                },
+                              ]}
+                            >
+                              <Ionicons name={opt.icon} size={14} color={tone.fg} />
+                              <Text
+                                style={[styles.statusOptionText, { color: tone.fg }]}
+                                numberOfLines={1}
+                              >
+                                {opt.shortLabel}
+                              </Text>
+                            </Pressable>
+                          );
+                        })}
+                      </View>
+                    )}
                   </View>
                 );
               })}
@@ -807,6 +834,14 @@ export default function AllotmentScreen() {
                       pressed && { backgroundColor: colors.surfaceElevated },
                     ]}
                   >
+                    <CompanyLogo
+                      id={ipo.id}
+                      name={ipo.companyName}
+                      logoUrl={ipo.logoUrl}
+                      size={36}
+                      radius={10}
+                      borderColor={colors.border}
+                    />
                     <View style={{ flex: 1, gap: 4 }}>
                       <Text
                         style={[
@@ -1058,6 +1093,42 @@ const styles = StyleSheet.create({
   },
   statusOptionText: {
     fontSize: 12,
+    fontWeight: '700',
+  },
+  singleStatusFooter: {
+    paddingHorizontal: Spacing.md,
+    paddingVertical: 11,
+    borderTopWidth: 1,
+  },
+  singleStatusBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+    borderRadius: Radii.sm,
+    borderWidth: 1,
+  },
+  singleStatusLeft: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 7,
+  },
+  singleStatusText: {
+    fontSize: 13.5,
+    fontWeight: '800',
+  },
+  changeStatusBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 6,
+    backgroundColor: 'rgba(0,0,0,0.12)',
+  },
+  changeStatusText: {
+    fontSize: 11.5,
     fontWeight: '700',
   },
   quickPan: {

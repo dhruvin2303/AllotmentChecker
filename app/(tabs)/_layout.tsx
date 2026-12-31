@@ -2,12 +2,10 @@ import React from 'react';
 import { Image, StyleSheet, Text, View } from 'react-native';
 import { Tabs } from 'expo-router';
 import { FloatingGlassTabBar } from '@/src/components/FloatingGlassTabBar';
-import { useApp } from '@/src/context/AppContext';
 import { useAppTheme } from '@/src/context/ThemeContext';
 
 export default function TabLayout() {
   const { colors } = useAppTheme();
-  const { profiles } = useApp();
 
   return (
     <Tabs
@@ -52,7 +50,6 @@ export default function TabLayout() {
               </Text>
             </View>
           ),
-          tabBarBadge: profiles.length > 0 ? profiles.length : undefined,
         }}
       />
     </Tabs>

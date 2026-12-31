@@ -157,9 +157,12 @@ export default function SettingsScreen() {
         >
           <Pressable
             onPress={() => setThemeMode('dark')}
-            style={[
+            accessibilityRole="button"
+            accessibilityState={{ selected: themeMode === 'dark' }}
+            style={({ pressed }) => [
               styles.themeOption,
               themeMode === 'dark' && { backgroundColor: colors.primary },
+              pressed && { opacity: 0.78 },
             ]}
           >
             <Ionicons
@@ -182,9 +185,12 @@ export default function SettingsScreen() {
 
           <Pressable
             onPress={() => setThemeMode('light')}
-            style={[
+            accessibilityRole="button"
+            accessibilityState={{ selected: themeMode === 'light' }}
+            style={({ pressed }) => [
               styles.themeOption,
               themeMode === 'light' && { backgroundColor: colors.primary },
+              pressed && { opacity: 0.78 },
             ]}
           >
             <Ionicons

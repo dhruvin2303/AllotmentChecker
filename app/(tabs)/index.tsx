@@ -15,6 +15,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { AddIpoModal } from '@/src/components/AddIpoModal';
+import { CompanyLogo } from '@/src/components/CompanyLogo';
 import { useApp } from '@/src/context/AppContext';
 import { useAppTheme } from '@/src/context/ThemeContext';
 import { Radii, Spacing } from '@/src/theme/tokens';
@@ -127,10 +128,21 @@ export default function HomeScreen() {
       );
     };
 
+    const isListedOrPast = (ipo: IpoItem) => {
+      if (ipo.listed) return true;
+      const diff = daysUntil(ipo.listingDate);
+      return diff !== null && diff < 0;
+    };
+
     const matchesTab = (ipo: IpoItem) => {
       if (activeTab === 'upcoming') return ipo.status === 'upcoming';
-      if (activeTab === 'allotted') return ipo.status === 'declared';
-      return ipo.status === 'awaiting';
+      if (activeTab === 'allotted') {
+        return ipo.status === 'declared' && isListedOrPast(ipo);
+      }
+      // Open/Closed: keep open AND closed IPOs here until listing day passes
+      if (ipo.status === 'awaiting') return true;
+      if (ipo.status === 'declared' && !isListedOrPast(ipo)) return true;
+      return false;
     };
 
     const tabPool = ipos.filter((i) => matchesSearch(i) && matchesTab(i));
@@ -154,8 +166,10 @@ export default function HomeScreen() {
       };
     }
 
-    const isClosed = (i: IpoItem) => i.closed || (i.bidEnd
-      ? i.bidEnd <= now : (daysUntil(i.closeDate) ?? 0) < 0);
+    const isClosed = (i: IpoItem) =>
+      i.closed ||
+      i.status === 'declared' ||
+      (i.bidEnd ? i.bidEnd <= now : (daysUntil(i.closeDate) ?? 0) < 0);
     const awaiting = list.filter(i => !isClosed(i) && !i.archived && (!i.isCustom || i.closeDate));
     const undated = list.filter(i => !isClosed(i) && !awaiting.includes(i));
     const closed = list.filter(isClosed);
@@ -254,19 +268,14 @@ export default function HomeScreen() {
         </View>
       ) : null}
 
-      {/* Horizontal Underline Sub-Tabs */}
+      {/* Equal-Width Underline Sub-Tabs */}
       <View
         style={[
           styles.tabStripWrap,
           { backgroundColor: colors.tabBar, borderBottomColor: colors.border },
         ]}
       >
-        <ScrollView
-          horizontal
-          showsHorizontalScrollIndicator={false}
-          style={styles.tabScroll}
-          contentContainerStyle={styles.tabStrip}
-        >
+        <View style={styles.tabStrip}>
           {TOP_TABS.map((tab) => {
             const active = activeTab === tab.id;
             return (
@@ -276,6 +285,7 @@ export default function HomeScreen() {
                 style={styles.tabBtn}
               >
                 <Text
+                  numberOfLines={1}
                   style={[
                     styles.tabLabel,
                     { color: active ? colors.primary : colors.textSecondary },
@@ -292,7 +302,7 @@ export default function HomeScreen() {
               </Pressable>
             );
           })}
-        </ScrollView>
+        </View>
       </View>
 
       {/* Grouped IPO List matching screenshot */}
@@ -364,42 +374,6 @@ export default function HomeScreen() {
           })}
         </View>
 
-        {/* Calendar refresh and cache status */}
-        <Pressable
-          onPress={onRefresh}
-          style={[
-            styles.feedStrip,
-            {
-              backgroundColor: colors.surface,
-              borderColor: liveFeed.isLive ? colors.success : colors.border,
-            },
-          ]}
-        >
-          <View
-            style={[
-              styles.feedDot,
-              {
-                backgroundColor: liveFeed.loading
-                  ? colors.warning
-                  : liveFeed.isLive
-                  ? colors.success
-                  : colors.textMuted,
-              },
-            ]}
-          />
-          <Text style={[styles.feedText, { color: colors.textSecondary }]} numberOfLines={1}>
-            {liveFeed.loading
-              ? 'Refreshing Groww calendar…'
-              : liveFeed.updatedDisplay
-              ? `${liveFeed.isLive ? 'Groww • fetched' : 'Offline • cached'} ${liveFeed.updatedDisplay}`
-              : 'Calendar unavailable • Tap to retry'}
-          </Text>
-          <Ionicons
-            name="refresh"
-            size={14}
-            color={liveFeed.isLive ? colors.success : colors.primary}
-          />
-        </Pressable>
         {watchOnly && (
           <Pressable onPress={() => setWatchOnly(false)}>
             <Text style={{ color: colors.primary }}>Watching only • Show all IPOs</Text>
@@ -481,7 +455,7 @@ export default function HomeScreen() {
                             styles.liveDotSmall,
                             {
                               backgroundColor: isOpenSection
-                                ? '#FB7185'
+                                ? '#D98C98'
                                 : colors.success,
                             },
                           ]}
@@ -492,7 +466,7 @@ export default function HomeScreen() {
                             { color: colors.primary },
                           ]}
                         >
-                          {isOpenSection ? 'Refresh subscriptions' : 'Check allotment'}
+                          {isOpenSection ? 'Live subscription' : 'Check allotment'}
                         </Text>
                         <Ionicons
                           name="chevron-forward"
@@ -509,8 +483,21 @@ export default function HomeScreen() {
                     {section.items.map((ipo) => {
                       const logoTone = getLogoPalette(ipo.id);
                       const watched = watchedIpoIds.includes(ipo.id);
-                      const minAmount = computeMinAmount(ipo.priceBand, ipo.minimumQuantity);
+                      const minAmount = computeMinAmount(
+                        ipo.priceBand,
+                        ipo.minimumQuantity ?? ipo.lotSize ?? undefined
+                      );
                       const isLive = isOpenSection;
+                      const displayTitle = /\bipo$/i.test(ipo.companyName.trim())
+                        ? ipo.companyName.trim()
+                        : `${ipo.companyName.trim()} IPO`;
+                      const closeDays = daysUntil(ipo.closeDate);
+                      const closeLabel =
+                        closeDays === 0
+                          ? 'Closes today, 5 PM'
+                          : closeDays === 1
+                          ? 'Closes tomorrow, 5 PM'
+                          : `Closes ${formatShortDate(ipo.closeDate)}, 5 PM`;
                       const shareText = `${ipo.companyName} IPO (${ipo.category}) • Price: ${compactPriceBand(ipo.priceBand)} • Lot: ${ipo.lotSize ?? 'TBA'} • Issue: ${ipo.issueSize} • Subs: ${formatSubBadge(ipo.subscriptionTotal, ipo.status)}`;
 
                       return (
@@ -529,19 +516,14 @@ export default function HomeScreen() {
                         >
                           {/* Top Header Row */}
                           <View style={styles.richTopRow}>
-                            <View
-                              style={[
-                                styles.richLogoTile,
-                                { backgroundColor: logoTone.bg },
-                              ]}
-                            >
-                              <Text
-                                style={[styles.richLogoText, { color: logoTone.fg }]}
-                                numberOfLines={1}
-                              >
-                                {getInitials(ipo.companyName)}
-                              </Text>
-                            </View>
+                            <CompanyLogo
+                              id={ipo.id}
+                              name={ipo.companyName}
+                              logoUrl={ipo.logoUrl}
+                              size={52}
+                              radius={14}
+                              borderColor={colors.border}
+                            />
 
                             <View style={styles.richTitleCol}>
                               <View style={styles.titleRow}>
@@ -549,7 +531,7 @@ export default function HomeScreen() {
                                   style={[styles.richCompanyName, { color: colors.text }]}
                                   numberOfLines={1}
                                 >
-                                  {ipo.companyName}
+                                  {displayTitle}
                                 </Text>
                                 {ipo.category === 'SME' ? (
                                   <View
@@ -586,7 +568,7 @@ export default function HomeScreen() {
                                       styles.liveDotSmall,
                                       {
                                         backgroundColor: isLive
-                                          ? '#F87171'
+                                          ? '#D28484'
                                           : colors.success,
                                       },
                                     ]}
@@ -596,12 +578,12 @@ export default function HomeScreen() {
                                       styles.livePillText,
                                       {
                                         color: isLive
-                                          ? '#F87171'
+                                          ? '#D28484'
                                           : colors.success,
                                       },
                                     ]}
                                   >
-                                    {isLive ? 'Open' : 'Closed'}
+                                    {isLive ? 'Live' : 'Closed'}
                                   </Text>
                                 </View>
 
@@ -617,8 +599,21 @@ export default function HomeScreen() {
                                   ]}
                                   numberOfLines={1}
                                 >
-                                  {isLive ? formatDateRange(ipo.openDate, ipo.closeDate)
-                                    : `Allot ${formatShortDate(ipo.allotmentDate)} • List ${formatShortDate(ipo.listingDate)}`}
+                                  {isLive ? (
+                                    <>
+                                      {formatDateRange(ipo.openDate, ipo.closeDate)} •{' '}
+                                      <Text style={{ color: '#D28484', fontWeight: '600' }}>
+                                        {closeLabel}
+                                      </Text>
+                                    </>
+                                  ) : (
+                                    <>
+                                      Allot {formatShortDate(ipo.allotmentDate)} •{' '}
+                                      <Text style={{ color: colors.warning, fontWeight: '600' }}>
+                                        List {formatShortDate(ipo.listingDate)}
+                                      </Text>
+                                    </>
+                                  )}
                                 </Text>
                               </View>
                             </View>
@@ -640,7 +635,7 @@ export default function HomeScreen() {
                               accessibilityLabel={Platform.OS === 'web' ? 'Copy IPO details' : 'Share IPO details'}
                             >
                               <Ionicons
-                                name={Platform.OS === 'web' ? 'copy-outline' : 'share-social-outline'}
+                                name="share-social-outline"
                                 size={17}
                                 color={watched ? colors.success : colors.primary}
                               />
@@ -726,33 +721,24 @@ export default function HomeScreen() {
                                 </Text>
                               </View>
                               <View style={styles.metricActionCell}>
-                                {isLive ? (
-                                  <View style={styles.metricCell}>
-                                    <Text
-                                      style={[styles.metricLabel, { color: colors.textMuted }]}
-                                    >
-                                      Allotment
-                                    </Text>
-                                    <Text
-                                      style={[styles.metricValue, { color: colors.text }]}
-                                      numberOfLines={1}
-                                    >
-                                      {formatShortDate(ipo.allotmentDate)}
-                                    </Text>
-                                  </View>
-                                ) : (
-                                  <Pressable
-                                    onPress={(e) => {
-                                      e.stopPropagation();
-                                      router.navigate({ pathname: '/(tabs)/allotment', params: { section: 'check', ipoId: ipo.id } });
-                                    }}
-                                    style={styles.applyYellowBtn}
-                                  >
-                                    <Text style={styles.applyYellowText}>
-                                      Check →
-                                    </Text>
-                                  </Pressable>
-                                )}
+                                <Pressable
+                                  onPress={(e) => {
+                                    e.stopPropagation();
+                                    if (isLive) {
+                                      router.push(`/ipo/${ipo.id}`);
+                                    } else {
+                                      router.navigate({
+                                        pathname: '/(tabs)/allotment',
+                                        params: { section: 'check', ipoId: ipo.id },
+                                      });
+                                    }
+                                  }}
+                                  style={styles.applyYellowBtn}
+                                >
+                                  <Text style={styles.applyYellowText}>
+                                    {isLive ? 'Apply →' : 'Check →'}
+                                  </Text>
+                                </Pressable>
                               </View>
                             </View>
                           </View>
@@ -795,19 +781,14 @@ export default function HomeScreen() {
                             pressed && { backgroundColor: colors.surfaceElevated },
                           ]}
                         >
-                          <View
-                            style={[
-                              styles.logoTile,
-                              { backgroundColor: logoTone.bg },
-                            ]}
-                          >
-                            <Text
-                              style={[styles.logoText, { color: logoTone.fg }]}
-                              numberOfLines={1}
-                            >
-                              {getInitials(ipo.companyName)}
-                            </Text>
-                          </View>
+                          <CompanyLogo
+                            id={ipo.id}
+                            name={ipo.companyName}
+                            logoUrl={ipo.logoUrl}
+                            size={46}
+                            radius={12}
+                            borderColor={colors.border}
+                          />
 
                           <View style={styles.middleCol}>
                             <View style={styles.titleRow}>
@@ -974,26 +955,27 @@ const styles = StyleSheet.create({
   },
   tabStrip: {
     flexDirection: 'row',
-    paddingHorizontal: Spacing.md,
-    gap: 6,
+    width: '100%',
     alignItems: 'flex-end',
   },
   listScroll: {
     flex: 1,
   },
   tabBtn: {
-    paddingHorizontal: 12,
+    flex: 1,
+    paddingHorizontal: 4,
     paddingTop: 10,
     alignItems: 'center',
   },
   tabLabel: {
-    fontSize: 14.5,
+    fontSize: 13.5,
     fontWeight: '700',
     paddingBottom: 10,
+    textAlign: 'center',
   },
   tabIndicator: {
     height: 3,
-    width: '100%',
+    width: '82%',
     borderTopLeftRadius: 3,
     borderTopRightRadius: 3,
   },
@@ -1321,7 +1303,7 @@ const styles = StyleSheet.create({
     letterSpacing: -0.2,
   },
   applyYellowBtn: {
-    backgroundColor: '#FCD34D',
+    backgroundColor: '#DFC178',
     borderRadius: 12,
     paddingHorizontal: 14,
     paddingVertical: 10,
@@ -1330,7 +1312,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   applyYellowText: {
-    color: '#111827',
+    color: '#252B33',
     fontSize: 13.5,
     fontWeight: '800',
   },

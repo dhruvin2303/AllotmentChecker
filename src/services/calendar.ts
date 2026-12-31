@@ -24,6 +24,7 @@ interface Offer {
   searchId: string;
   companyName: string;
   symbol?: string;
+  logoUrl?: string;
   isSme: boolean;
   bidStartTimestamp?: number;
   bidEndTimestamp?: number;
@@ -83,6 +84,16 @@ async function readPage(url: string, timeout: number) {
   }
 }
 
+function safeLogoUrl(raw?: string): string | undefined {
+  if (!raw || typeof raw !== 'string') return undefined;
+  try {
+    const u = new URL(raw.trim());
+    return u.protocol === 'https:' ? u.toString() : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 export async function fetchCalendar() {
   const { openDataList, closedDataList, upcomingDataList } = await readPage(calendar, 12000);
   const fetchedAt = new Date().toISOString();
@@ -102,6 +113,7 @@ export async function fetchCalendar() {
         id: 'live-' + row.searchId.replace(/-ipo$/, ''),
         companyName: row.companyName.trim(),
         symbol: row.symbol?.startsWith('TEMP') ? undefined : row.symbol,
+        logoUrl: safeLogoUrl(row.logoUrl),
         registrarId: registrar(row.rtaLink),
         category: row.isSme ? 'SME' : 'Mainboard',
         status: row.isListed || row.isAllotmentAnnounced ? 'declared'
@@ -124,17 +136,34 @@ export async function fetchCalendar() {
     }
   }
   if (!offers.size) throw new Error('Empty calendar');
-  // Limit detail requests to active issues and recent closures awaiting results.
-  const active = [...offers].filter(([, ipo]) => ipo.status === 'awaiting').slice(0, 10);
+  // Limit detail requests to active issues and recent closures not yet listed.
+  const active = [...offers]
+    .filter(([, ipo]) => ipo.status === 'awaiting' || (ipo.closed && !ipo.listed))
+    .slice(0, 12);
   await Promise.all(active.map(async ([slug, ipo]) => {
     const detail = await readPage(calendar + '/' + slug, 6000).catch(() => null);
     const d = detail?.ipoData;
     if (!d || !ipo.symbol || d.symbol !== ipo.symbol) return;
     ipo.allotmentDate = marketDate(d.allotmentDate) || ipo.allotmentDate;
     ipo.listingDate = marketDate(d.listingDate) || ipo.listingDate;
+    const retailDetail = d.categories?.find(c => ['IND', 'IND_SME'].includes(c.category));
+    if (retailDetail) {
+      const low = retailDetail.minPrice;
+      const high = retailDetail.maxPrice || d.issuePrice;
+      if (high && high > 0) {
+        ipo.priceBand = low && low < high ? '₹' + low + '–' + high : '₹' + high;
+      }
+      if (retailDetail.lotSize && !ipo.lotSize) ipo.lotSize = retailDetail.lotSize;
+      if (retailDetail.minBidQuantity && !ipo.minimumQuantity) {
+        ipo.minimumQuantity = retailDetail.minBidQuantity;
+      }
+    }
     if (d.rtaLink) ipo.registrarId = registrar(d.rtaLink);
     if (d.isAllotmentAnnounced) ipo.status = 'declared';
-    if (d.issueSize && d.issueSize > 0) ipo.issueSize = '₹' + (d.issueSize / 1e7).toFixed(2) + ' Cr';
+    if (d.issueSize && d.issueSize > 0) {
+      const cr = d.issueSize / 1e7;
+      ipo.issueSize = '₹' + (cr >= 100 && Math.abs(cr - Math.round(cr)) < 0.01 ? Math.round(cr) : cr.toFixed(2)) + ' Cr';
+    }
     if (d.registrar && ipo.registrarId === 'bse') ipo.notes = 'Registrar: ' + d.registrar;
   }));
   return { ipos: [...offers.values()], fetchedAt };

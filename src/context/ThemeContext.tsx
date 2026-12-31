@@ -1,5 +1,5 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { Platform } from 'react-native';
 import { DarkPalette, LightPalette, type ThemePalette } from '@/src/theme/tokens';
 
@@ -15,22 +15,56 @@ interface ThemeContextValue {
   toggleTheme: () => void;
 }
 
-const ThemeContext = createContext<ThemeContextValue>({
+const DEFAULT_THEME_CONTEXT: ThemeContextValue = {
   colors: DarkPalette,
   isDark: true,
   themeMode: 'dark',
   setThemeMode: () => {},
   toggleTheme: () => {},
-});
+};
+
+const globalScope = globalThis as typeof globalThis & {
+  __ipoBarThemeContext?: React.Context<ThemeContextValue>;
+};
+
+const ThemeContext =
+  globalScope.__ipoBarThemeContext ??
+  (globalScope.__ipoBarThemeContext = createContext<ThemeContextValue>(DEFAULT_THEME_CONTEXT));
+
+function readInitialThemeMode(): ThemeMode {
+  if (Platform.OS === 'web' && typeof window !== 'undefined') {
+    try {
+      const saved = window.localStorage.getItem(THEME_STORAGE_KEY);
+      if (saved === 'light' || saved === 'dark') {
+        return saved;
+      }
+    } catch {
+      // Ignore storage access errors and fall back to AsyncStorage/default
+    }
+  }
+  return 'dark';
+}
+
+function persistThemeMode(mode: ThemeMode) {
+  if (Platform.OS === 'web' && typeof window !== 'undefined') {
+    try {
+      window.localStorage.setItem(THEME_STORAGE_KEY, mode);
+    } catch {
+      // Ignore storage access errors
+    }
+  }
+  AsyncStorage.setItem(THEME_STORAGE_KEY, mode).catch(() => {});
+}
 
 export function AppThemeProvider({ children }: { children: React.ReactNode }) {
-  const [themeMode, setThemeModeState] = useState<ThemeMode>('dark');
+  const [themeMode, setThemeModeState] = useState<ThemeMode>(readInitialThemeMode);
+  const userSelectedRef = useRef(false);
 
   useEffect(() => {
     let active = true;
     AsyncStorage.getItem(THEME_STORAGE_KEY)
       .then((saved) => {
-        if (!active) return;
+        if (!active || userSelectedRef.current) return;
         if (saved === 'light' || saved === 'dark') {
           setThemeModeState(saved);
         }
@@ -44,8 +78,8 @@ export function AppThemeProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     if (Platform.OS !== 'web' || typeof document === 'undefined') return;
     const isDark = themeMode === 'dark';
-    const bg = isDark ? '#0B0E11' : '#E2E8F0';
-    const fg = isDark ? '#F2F5F8' : '#0F172A';
+    const bg = isDark ? '#171B20' : '#DFE4EA';
+    const fg = isDark ? DarkPalette.text : LightPalette.text;
     document.documentElement.style.colorScheme = themeMode;
     document.documentElement.style.backgroundColor = bg;
     document.body.style.backgroundColor = bg;
@@ -53,14 +87,16 @@ export function AppThemeProvider({ children }: { children: React.ReactNode }) {
   }, [themeMode]);
 
   const setThemeMode = useCallback((mode: ThemeMode) => {
+    userSelectedRef.current = true;
     setThemeModeState(mode);
-    AsyncStorage.setItem(THEME_STORAGE_KEY, mode).catch(() => {});
+    persistThemeMode(mode);
   }, []);
 
   const toggleTheme = useCallback(() => {
+    userSelectedRef.current = true;
     setThemeModeState((prev) => {
       const next: ThemeMode = prev === 'dark' ? 'light' : 'dark';
-      AsyncStorage.setItem(THEME_STORAGE_KEY, next).catch(() => {});
+      persistThemeMode(next);
       return next;
     });
   }, []);

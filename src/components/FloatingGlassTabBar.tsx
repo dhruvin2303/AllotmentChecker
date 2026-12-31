@@ -70,17 +70,17 @@ export function FloatingGlassTabBar({
   };
 
   const glassTrackBg = isDark
-    ? 'rgba(18, 24, 33, 0.88)'
-    : 'rgba(255, 255, 255, 0.92)';
+    ? 'rgba(33, 39, 46, 0.90)'
+    : 'rgba(244, 246, 248, 0.92)';
   const glassTrackBorder = isDark
-    ? 'rgba(148, 163, 184, 0.18)'
-    : 'rgba(15, 23, 42, 0.10)';
+    ? 'rgba(148, 163, 184, 0.16)'
+    : 'rgba(44, 54, 69, 0.10)';
   const activePillBg = isDark
-    ? 'rgba(63, 74, 92, 0.72)'
-    : 'rgba(226, 232, 240, 0.92)';
+    ? 'rgba(52, 63, 77, 0.80)'
+    : 'rgba(222, 228, 236, 0.92)';
   const activePillBorder = isDark
-    ? 'rgba(226, 232, 240, 0.30)'
-    : 'rgba(15, 23, 42, 0.16)';
+    ? 'rgba(215, 222, 230, 0.22)'
+    : 'rgba(44, 54, 69, 0.14)';
 
   const webBlur =
     Platform.OS === 'web'

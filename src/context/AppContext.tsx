@@ -62,6 +62,13 @@ interface AppContextValue {
   displayName: string;
   greetingName: string;
   setDisplayName: (name: string) => void;
+  phoneNumber: string;
+  setPhoneNumber: (phone: string) => void;
+  email: string;
+  setEmail: (email: string) => void;
+  isLoggedIn: boolean;
+  loginWithPhone: (phone: string) => void;
+  logout: () => void;
   notificationsEnabled: boolean;
   reminderIds: Record<string, string>;
   toast: ToastMessage | null;
@@ -113,7 +120,13 @@ interface AppContextValue {
   resetAllData: () => Promise<void>;
 }
 
-const AppContext = createContext<AppContextValue | null>(null);
+const appContextGlobal = globalThis as typeof globalThis & {
+  __ipoBarAppContext?: React.Context<AppContextValue | null>;
+};
+
+const AppContext =
+  appContextGlobal.__ipoBarAppContext ??
+  (appContextGlobal.__ipoBarAppContext = createContext<AppContextValue | null>(null));
 
 export function AppProvider({ children }: { children: React.ReactNode }) {
   const [data, setData] = useState<PersistedAppData>(DEFAULT_PERSISTED_DATA);
@@ -460,6 +473,34 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     setData((prev) => ({ ...prev, displayName: name }));
   }, []);
 
+  const setPhoneNumber = useCallback((phone: string) => {
+    setData((prev) => ({ ...prev, phoneNumber: phone }));
+  }, []);
+
+  const setEmail = useCallback((email: string) => {
+    setData((prev) => ({ ...prev, email }));
+  }, []);
+
+  const loginWithPhone = useCallback(
+    (phone: string) => {
+      setData((prev) => ({
+        ...prev,
+        isLoggedIn: true,
+        phoneNumber: phone.trim(),
+      }));
+      showToast('Logged in successfully', 'success');
+    },
+    [showToast]
+  );
+
+  const logout = useCallback(() => {
+    setData((prev) => ({
+      ...prev,
+      isLoggedIn: false,
+    }));
+    showToast('Logged out', 'info');
+  }, [showToast]);
+
   const displayName = useMemo(() => {
     const custom = data.displayName?.trim();
     if (custom) return custom;
@@ -601,6 +642,13 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       displayName,
       greetingName: data.displayName ?? '',
       setDisplayName,
+      phoneNumber: data.phoneNumber ?? '',
+      setPhoneNumber,
+      email: data.email ?? '',
+      setEmail,
+      isLoggedIn: Boolean(data.isLoggedIn),
+      loginWithPhone,
+      logout,
       notificationsEnabled: data.notifications.enabled,
       reminderIds: data.notifications.reminderIds,
       toast,
@@ -640,6 +688,13 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       displayName,
       data.displayName,
       setDisplayName,
+      data.phoneNumber,
+      setPhoneNumber,
+      data.email,
+      setEmail,
+      data.isLoggedIn,
+      loginWithPhone,
+      logout,
       data.notifications.enabled,
       data.notifications.reminderIds,
       toast,

@@ -31,6 +31,7 @@ export interface IpoItem {
   id: string;
   companyName: string;
   symbol?: string;
+  logoUrl?: string;
   category: IpoCategory;
   registrarId: RegistrarId;
   status: IpoStatus;
@@ -103,4 +104,7 @@ export interface PersistedAppData {
   notifications: NotificationPreference;
   watchOnly: boolean;
   displayName?: string;
+  phoneNumber?: string;
+  email?: string;
+  isLoggedIn?: boolean;
 }
