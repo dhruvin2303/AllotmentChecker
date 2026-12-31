@@ -80,7 +80,7 @@ function RootLayoutNav() {
       <View
         style={{
           flex: 1,
-          backgroundColor: Platform.OS === 'web' ? (isDark ? '#171B20' : '#DFE4EA') : colors.background,
+          backgroundColor: Platform.OS === 'web' ? (isDark ? '#0F1216' : '#DFE4EA') : colors.background,
           alignItems: Platform.OS === 'web' ? 'center' : 'stretch',
         }}
       >

@@ -78,7 +78,7 @@ export function AppThemeProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     if (Platform.OS !== 'web' || typeof document === 'undefined') return;
     const isDark = themeMode === 'dark';
-    const bg = isDark ? '#171B20' : '#DFE4EA';
+    const bg = isDark ? '#0F1216' : '#DFE4EA';
     const fg = isDark ? DarkPalette.text : LightPalette.text;
     document.documentElement.style.colorScheme = themeMode;
     document.documentElement.style.backgroundColor = bg;

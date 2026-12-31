@@ -42,7 +42,7 @@ export interface CompanyFinancials {
   fetchedAt: string;
 }
 
-export class FinancialsError extends Error {}
+export class FinancialsError extends Error { }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === 'object' && !Array.isArray(value);
@@ -122,14 +122,14 @@ export function parseMarketSummary(payload: unknown): MarketFinancialSummary | n
 
   const hasUsefulField = Boolean(
     summary.currentPriceNse ||
-      summary.currentPriceBse ||
-      summary.marketCapCr ||
-      summary.yearHigh ||
-      summary.yearLow ||
-      summary.peRatio ||
-      summary.dividendYield ||
-      summary.debtToEquity ||
-      summary.netIncomeCr
+    summary.currentPriceBse ||
+    summary.marketCapCr ||
+    summary.yearHigh ||
+    summary.yearLow ||
+    summary.peRatio ||
+    summary.dividendYield ||
+    summary.debtToEquity ||
+    summary.netIncomeCr
   );
   return hasUsefulField ? summary : null;
 }

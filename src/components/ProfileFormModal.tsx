@@ -80,7 +80,7 @@ export function ProfileFormModal({
             backgroundColor:
               Platform.OS === 'web'
                 ? isDark
-                  ? '#171B20'
+                  ? '#0F1216'
                   : '#DFE4EA'
                 : colors.background,
           },
