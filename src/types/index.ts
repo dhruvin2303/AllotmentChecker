@@ -44,6 +44,7 @@ export interface IpoItem {
   listingDate: string; // YYYY-MM-DD
   subscriptionTotal?: string;
   customRegistrarUrl?: string;
+  documentUrl?: string;
   notes?: string;
   isCustom?: boolean;
   archived?: boolean;

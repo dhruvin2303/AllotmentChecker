@@ -345,6 +345,7 @@ function normalizeRow(
     allotmentDate: readDate(raw, 'allotment_date', 'allotmentDate', 'basis_of_allotment_date'),
     listingDate: readDate(raw, 'listing_date', 'listingDate'),
     subscriptionTotal: formatSubscription(raw),
+    documentUrl: safeHttpsUrl(readString(raw, 'document_url', 'documentUrl')),
     notes: noteParts.length ? noteParts.join(' • ') : undefined,
     createdAt: fetchedAt,
   };
