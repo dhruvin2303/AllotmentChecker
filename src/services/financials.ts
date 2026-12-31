@@ -10,7 +10,14 @@ export interface MarketFinancialSummary {
   industry?: string;
   currentPriceNse?: string;
   currentPriceBse?: string;
+  dayOpen?: string;
+  dayHigh?: string;
+  dayLow?: string;
+  previousClose?: string;
+  change?: string;
   percentChange?: string;
+  volume?: string;
+  latestTradingDay?: string;
   marketCapCr?: string;
   yearHigh?: string;
   yearLow?: string;
@@ -21,11 +28,12 @@ export interface MarketFinancialSummary {
   netIncomeCr?: string;
   fiscalYear?: string;
   averageRating?: string;
+  quoteSource?: 'indianapi' | 'alphavantage';
 }
 
 export interface CompanyFinancials {
   hasData: boolean;
-  source: 'indianapi';
+  source: 'indianapi' | 'alphavantage' | 'combined';
   matchedQuery?: string;
   market: MarketFinancialSummary | null;
   incomeStatement: FinancialMetricRow[];
@@ -217,17 +225,103 @@ async function fetchJson(
   }
 }
 
+function formatVolume(value: unknown): string | undefined {
+  const raw = readCleanString(value);
+  if (!raw) return undefined;
+  const numeric = Number(raw.replace(/[,\s]/g, ''));
+  if (!Number.isFinite(numeric) || numeric < 0) return undefined;
+  return new Intl.NumberFormat('en-IN', { maximumFractionDigits: 0 }).format(numeric);
+}
+
+export function parseAlphaVantageQuote(payload: unknown): MarketFinancialSummary | null {
+  if (!isRecord(payload) || payload.Information || payload.Note || payload['Error Message']) {
+    return null;
+  }
+  const quote = isRecord(payload['Global Quote']) ? payload['Global Quote'] : null;
+  if (!quote) return null;
+
+  const price = formatInrString(quote['05. price']);
+  const open = formatInrString(quote['02. open']);
+  const high = formatInrString(quote['03. high']);
+  const low = formatInrString(quote['04. low']);
+  const prevClose = formatInrString(quote['08. previous close']);
+  const change = formatInrString(quote['09. change']);
+  const changePct = formatPlainValue(quote['10. change percent'], '%');
+  const volume = formatVolume(quote['06. volume']);
+  const latestTradingDay = readCleanString(quote['07. latest trading day']);
+
+  if (!price && !open && !prevClose) return null;
+
+  return {
+    currentPriceBse: price,
+    dayOpen: open,
+    dayHigh: high,
+    dayLow: low,
+    previousClose: prevClose,
+    change,
+    percentChange: changePct,
+    volume,
+    latestTradingDay,
+    quoteSource: 'alphavantage',
+  };
+}
+
+async function fetchAlphaVantageQuote(
+  symbol: string,
+  apiKey: string,
+  timeoutMs: number
+): Promise<MarketFinancialSummary | null> {
+  const normalized = symbol.trim().toUpperCase().replace(/\.(BSE|NSE|BO|NS)$/i, '');
+  if (!/^[A-Z0-9&-]{1,20}$/.test(normalized)) return null;
+
+  const url =
+    'https://www.alphavantage.co/query?function=GLOBAL_QUOTE&symbol=' +
+    encodeURIComponent(`${normalized}.BSE`) +
+    '&apikey=' +
+    encodeURIComponent(apiKey);
+
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    const response = await fetch(url, {
+      method: 'GET',
+      headers: { Accept: 'application/json' },
+      credentials: 'omit',
+      cache: 'no-store',
+      redirect: 'error',
+      signal: controller.signal,
+    });
+    if (!response.ok) return null;
+    const payload: unknown = await response.json();
+    return parseAlphaVantageQuote(payload);
+  } catch {
+    return null;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 export async function fetchCompanyFinancials(options: {
   name: string;
   symbol?: string;
-  apiKey: string;
+  apiKey?: string;
+  alphaVantageKey?: string;
   baseUrl?: string;
   timeoutMs?: number;
 }): Promise<CompanyFinancials> {
-  const apiKey = options.apiKey?.trim();
-  if (!apiKey || /\s/.test(apiKey)) {
-    throw new FinancialsError('INDIAN_API_KEY is missing or invalid.');
+  const indianApiKey = options.apiKey?.trim();
+  const alphaVantageKey = options.alphaVantageKey?.trim();
+
+  if (!indianApiKey && !alphaVantageKey) {
+    throw new FinancialsError('No financial data API key is configured.');
   }
+  if (indianApiKey && /\s/.test(indianApiKey)) {
+    throw new FinancialsError('INDIAN_API_KEY is invalid.');
+  }
+  if (alphaVantageKey && /\s/.test(alphaVantageKey)) {
+    throw new FinancialsError('ALPHA_VANTAGE_API_KEY is invalid.');
+  }
+
   const baseUrl = normalizeBaseUrl(options.baseUrl);
   const timeoutMs = options.timeoutMs ?? 10000;
   const fetchedAt = new Date().toISOString();
@@ -240,47 +334,75 @@ export async function fetchCompanyFinancials(options: {
     throw new FinancialsError('Company name is required.');
   }
 
-  for (const query of queries) {
-    const encoded = encodeURIComponent(query);
-    const [stockRaw, yoyRaw, bsRaw, cfRaw] = await Promise.all([
-      fetchJson(`${baseUrl}/stock?name=${encoded}`, apiKey, timeoutMs),
-      fetchJson(`${baseUrl}/statement?stock_name=${encoded}&stats=yoy_results`, apiKey, timeoutMs).catch(
-        () => null
-      ),
-      fetchJson(`${baseUrl}/statement?stock_name=${encoded}&stats=balancesheet`, apiKey, timeoutMs).catch(
-        () => null
-      ),
-      fetchJson(`${baseUrl}/statement?stock_name=${encoded}&stats=cashflow`, apiKey, timeoutMs).catch(
-        () => null
-      ),
-    ]);
+  let matchedQuery: string | undefined;
+  let market: MarketFinancialSummary | null = null;
+  let incomeStatement: FinancialMetricRow[] = [];
+  let balanceSheet: FinancialMetricRow[] = [];
+  let cashFlow: FinancialMetricRow[] = [];
+  let usedIndianApi = false;
 
-    const market = parseMarketSummary(stockRaw);
-    const incomeStatement = parseStatementRows(yoyRaw, 'yoy_results');
-    const balanceSheet = parseStatementRows(bsRaw, 'balancesheet');
-    const cashFlow = parseStatementRows(cfRaw, 'cashflow');
+  if (indianApiKey) {
+    for (const query of queries) {
+      const encoded = encodeURIComponent(query);
+      const [stockRaw, yoyRaw, bsRaw, cfRaw] = await Promise.all([
+        fetchJson(`${baseUrl}/stock?name=${encoded}`, indianApiKey, timeoutMs),
+        fetchJson(`${baseUrl}/statement?stock_name=${encoded}&stats=yoy_results`, indianApiKey, timeoutMs).catch(
+          () => null
+        ),
+        fetchJson(`${baseUrl}/statement?stock_name=${encoded}&stats=balancesheet`, indianApiKey, timeoutMs).catch(
+          () => null
+        ),
+        fetchJson(`${baseUrl}/statement?stock_name=${encoded}&stats=cashflow`, indianApiKey, timeoutMs).catch(
+          () => null
+        ),
+      ]);
 
-    if (market || incomeStatement.length || balanceSheet.length || cashFlow.length) {
-      return {
-        hasData: true,
-        source: 'indianapi',
-        matchedQuery: query,
-        market,
-        incomeStatement,
-        balanceSheet,
-        cashFlow,
-        fetchedAt,
-      };
+      const nextMarket = parseMarketSummary(stockRaw);
+      const nextIncome = parseStatementRows(yoyRaw, 'yoy_results');
+      const nextBs = parseStatementRows(bsRaw, 'balancesheet');
+      const nextCf = parseStatementRows(cfRaw, 'cashflow');
+
+      if (nextMarket || nextIncome.length || nextBs.length || nextCf.length) {
+        matchedQuery = query;
+        market = nextMarket ? { ...nextMarket, quoteSource: 'indianapi' } : null;
+        incomeStatement = nextIncome;
+        balanceSheet = nextBs;
+        cashFlow = nextCf;
+        usedIndianApi = true;
+        break;
+      }
     }
   }
 
+  let usedAlphaVantage = false;
+  const needsQuote = !market?.currentPriceBse && !market?.currentPriceNse;
+  if (alphaVantageKey && options.symbol && needsQuote) {
+    const avQuote = await fetchAlphaVantageQuote(options.symbol, alphaVantageKey, timeoutMs);
+    if (avQuote) {
+      market = market ? { ...avQuote, ...market, currentPriceBse: market.currentPriceBse ?? avQuote.currentPriceBse } : avQuote;
+      matchedQuery = matchedQuery ?? options.symbol.trim();
+      usedAlphaVantage = true;
+    }
+  }
+
+  const hasData = Boolean(
+    market || incomeStatement.length || balanceSheet.length || cashFlow.length
+  );
+  const source: CompanyFinancials['source'] =
+    usedIndianApi && usedAlphaVantage
+      ? 'combined'
+      : usedAlphaVantage
+        ? 'alphavantage'
+        : 'indianapi';
+
   return {
-    hasData: false,
-    source: 'indianapi',
-    market: null,
-    incomeStatement: [],
-    balanceSheet: [],
-    cashFlow: [],
+    hasData,
+    source,
+    matchedQuery,
+    market,
+    incomeStatement,
+    balanceSheet,
+    cashFlow,
     fetchedAt,
   };
 }

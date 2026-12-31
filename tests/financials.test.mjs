@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   fetchCompanyFinancials,
+  parseAlphaVantageQuote,
   parseMarketSummary,
   parseStatementRows,
 } from '../src/services/financials.ts';
@@ -80,4 +81,49 @@ test('falls back from company name to symbol and returns hasData=false when unli
   assert.equal(found.incomeStatement.length, 2);
   assert.ok(seen.some((u) => u.includes('name=Acme%20IPO')));
   assert.ok(seen.some((u) => u.includes('name=ACME')));
+});
+
+test('parses Alpha Vantage GLOBAL_QUOTE and falls back when IndianAPI lacks price', async t => {
+  const parsed = parseAlphaVantageQuote({
+    'Global Quote': {
+      '01. symbol': 'TATASTEEL.BSE',
+      '02. open': '158.3500',
+      '03. high': '160.0000',
+      '04. low': '152.2500',
+      '05. price': '155.0000',
+      '06. volume': '1185600',
+      '07. latest trading day': '2026-12-30',
+      '08. previous close': '157.9000',
+      '09. change': '-2.9000',
+      '10. change percent': '-1.8366%',
+    },
+  });
+  assert.equal(parsed?.currentPriceBse, '₹155');
+  assert.equal(parsed?.volume, '11,85,600');
+  assert.equal(parsed?.quoteSource, 'alphavantage');
+
+  assert.equal(parseAlphaVantageQuote({ Information: 'rate limit' }), null);
+
+  t.mock.method(globalThis, 'fetch', async (url) => {
+    if (url.includes('alphavantage.co')) {
+      return Response.json({
+        'Global Quote': {
+          '02. open': '100.00',
+          '05. price': '105.00',
+          '08. previous close': '99.00',
+          '10. change percent': '6.06%',
+        },
+      });
+    }
+    return Response.json({ error: 'Stock not found' });
+  });
+
+  const combined = await fetchCompanyFinancials({
+    name: 'Demo Corp',
+    symbol: 'DEMO',
+    alphaVantageKey: 'test-av-key',
+  });
+  assert.equal(combined.hasData, true);
+  assert.equal(combined.source, 'alphavantage');
+  assert.equal(combined.market?.currentPriceBse, '₹105');
 });

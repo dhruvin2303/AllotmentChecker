@@ -101,7 +101,14 @@ export default function IpoDetailScreen() {
     const rows: FinancialMetricRow[] = [];
     if (m.currentPriceNse) rows.push({ label: 'NSE Price', value: m.currentPriceNse });
     if (m.currentPriceBse) rows.push({ label: 'BSE Price', value: m.currentPriceBse });
+    if (m.change) rows.push({ label: 'Change', value: m.change });
     if (m.percentChange) rows.push({ label: 'Day Change', value: m.percentChange });
+    if (m.dayOpen) rows.push({ label: 'Open', value: m.dayOpen });
+    if (m.dayHigh) rows.push({ label: 'Day High', value: m.dayHigh });
+    if (m.dayLow) rows.push({ label: 'Day Low', value: m.dayLow });
+    if (m.previousClose) rows.push({ label: 'Previous Close', value: m.previousClose });
+    if (m.volume) rows.push({ label: 'Volume', value: m.volume });
+    if (m.latestTradingDay) rows.push({ label: 'Trading Day', value: m.latestTradingDay });
     if (m.marketCapCr) rows.push({ label: 'Market Cap', value: m.marketCapCr });
     if (m.yearHigh) rows.push({ label: '52W High', value: m.yearHigh });
     if (m.yearLow) rows.push({ label: '52W Low', value: m.yearLow });
@@ -375,7 +382,16 @@ export default function IpoDetailScreen() {
               Financial Data
             </Text>
             {financials?.hasData ? (
-              <Badge label="IndianAPI" tone="primary" />
+              <Badge
+                label={
+                  financials.source === 'combined'
+                    ? 'IndianAPI + Alpha Vantage'
+                    : financials.source === 'alphavantage'
+                      ? 'Alpha Vantage'
+                      : 'IndianAPI'
+                }
+                tone="primary"
+              />
             ) : null}
           </View>
 

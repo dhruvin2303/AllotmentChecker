@@ -4,7 +4,8 @@ import {
   type CompanyFinancials,
 } from '@/src/services/financials';
 
-const CACHE_TTL_MS = 15 * 60 * 1000;
+const DEFAULT_CACHE_TTL_MS = 15 * 60 * 1000;
+const ALPHA_VANTAGE_CACHE_TTL_MS = 60 * 60 * 1000;
 const cache = new Map<string, { data: Promise<CompanyFinancials>; expires: number }>();
 
 export async function GET(request: Request) {
@@ -20,8 +21,9 @@ export async function GET(request: Request) {
   }
 
   const apiKey = process.env.INDIAN_API_KEY?.trim();
+  const alphaVantageKey = process.env.ALPHA_VANTAGE_API_KEY?.trim();
   const baseUrl = process.env.INDIAN_API_BASE_URL?.trim();
-  if (!apiKey) {
+  if (!apiKey && !alphaVantageKey) {
     return Response.json(
       {
         hasData: false,
@@ -31,7 +33,7 @@ export async function GET(request: Request) {
         balanceSheet: [],
         cashFlow: [],
         fetchedAt: new Date().toISOString(),
-        error: 'INDIAN_API_KEY is not configured.',
+        error: 'No financial data API key is configured.',
       } satisfies CompanyFinancials & { error: string },
       { status: 200, headers: { 'Cache-Control': 'no-store' } }
     );
@@ -49,11 +51,23 @@ export async function GET(request: Request) {
     }
   }
 
-  const pending = fetchCompanyFinancials({ name, symbol, apiKey, baseUrl });
-  cache.set(cacheKey, { data: pending, expires: Date.now() + CACHE_TTL_MS });
+  const pending = fetchCompanyFinancials({
+    name,
+    symbol,
+    apiKey,
+    alphaVantageKey,
+    baseUrl,
+  });
+  cache.set(cacheKey, { data: pending, expires: Date.now() + DEFAULT_CACHE_TTL_MS });
 
   try {
     const data = await pending;
+    if (data.source === 'alphavantage' || data.source === 'combined') {
+      cache.set(cacheKey, {
+        data: pending,
+        expires: Date.now() + ALPHA_VANTAGE_CACHE_TTL_MS,
+      });
+    }
     return Response.json(data, {
       headers: { 'Cache-Control': 'public, max-age=300' },
     });
