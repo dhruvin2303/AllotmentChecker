@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   Alert,
   Modal,
@@ -18,6 +18,11 @@ import { ProfileFormModal } from '@/src/components/ProfileFormModal';
 import { useApp } from '@/src/context/AppContext';
 import { useAppTheme } from '@/src/context/ThemeContext';
 import { getRegistrar, REGISTRARS } from '@/src/data/registrars';
+import {
+  fetchMockPanAllotment,
+  isMockTestPan,
+  type MockAllotmentMatch,
+} from '@/src/services/mockAllotmentApi';
 import { Radii, Spacing } from '@/src/theme/tokens';
 import type { AllotmentResultStatus, ApplicantProfile } from '@/src/types';
 import { openOfficialPortal } from '@/src/utils/browser';
@@ -78,7 +83,6 @@ export default function AllotmentScreen() {
     updateProfile,
     deleteProfile,
     getResult,
-    setResult,
     getProfileStats,
     showToast,
   } = useApp();
@@ -92,7 +96,7 @@ export default function AllotmentScreen() {
   const [profileModalOpen, setProfileModalOpen] = useState(false);
   const [editingProfile, setEditingProfile] = useState<ApplicantProfile | null>(null);
   const [revealedIds, setRevealedIds] = useState<Record<string, boolean>>({});
-  const [editingStatusIds, setEditingStatusIds] = useState<Record<string, boolean>>({});
+  const [mockMatches, setMockMatches] = useState<Record<string, MockAllotmentMatch>>({});
 
   const declaredIpos = useMemo(
     () => ipos.filter((i) => i.status === 'declared'),
@@ -120,6 +124,49 @@ export default function AllotmentScreen() {
 
   const selectedRegistrar = selectedIpo ? getRegistrar(selectedIpo.registrarId) : null;
   const selectedStatusMeta = selectedIpo ? getIpoStatusMeta(selectedIpo.status) : null;
+
+  useEffect(() => {
+    if (!selectedIpo) return;
+    const testProfiles = profiles.filter((p) => isMockTestPan(p.pan));
+    if (!testProfiles.length) return;
+
+    const controller = new AbortController();
+    let active = true;
+
+    Promise.all(
+      testProfiles.map(async (profile) => {
+        const key = `${selectedIpo.id}::${profile.id}`;
+        try {
+          const match = await fetchMockPanAllotment(
+            profile.pan,
+            selectedIpo.companyName,
+            controller.signal
+          );
+          return [key, match] as const;
+        } catch {
+          return [key, null] as const;
+        }
+      })
+    ).then((entries) => {
+      if (!active) return;
+      setMockMatches((prev) => {
+        const next = { ...prev };
+        for (const [key, match] of entries) {
+          if (match) {
+            next[key] = match;
+          } else {
+            delete next[key];
+          }
+        }
+        return next;
+      });
+    });
+
+    return () => {
+      active = false;
+      controller.abort();
+    };
+  }, [profiles, selectedIpo]);
 
   const handleOpen = async (url: string, name: string) => {
     const ok = await openOfficialPortal(url);
@@ -429,15 +476,20 @@ export default function AllotmentScreen() {
             <View style={{ gap: Spacing.md }}>
               {profiles.map((profile) => {
                 const res = getResult(selectedIpo.id, profile.id);
-                const status = res?.status ?? 'pending';
+                const mockMatch = mockMatches[`${selectedIpo.id}::${profile.id}`];
+                const status = mockMatch?.status ?? res?.status ?? 'pending';
                 const statusMeta = getResultStatusMeta(status);
                 const isRevealed = Boolean(revealedIds[profile.id]);
-                const isEditing = Boolean(editingStatusIds[profile.id]);
                 const borderColor = getCardBorderColor(status);
                 const chosenOption = STATUS_OPTIONS.find((o) => o.id === status);
                 const statusTone = getOptionColors(status);
-                const displaySubtitle =
-                  status === 'allotted' && res?.sharesAllotted
+                const displaySubtitle = mockMatch
+                  ? mockMatch.status === 'pending'
+                    ? `Mock API • Awaiting result (${mockMatch.appliedShares} applied)`
+                    : mockMatch.appliedShares > 0
+                      ? `Mock API • ${mockMatch.allottedShares} allotted / ${mockMatch.appliedShares} applied`
+                      : `Mock API • ${chosenOption?.subtitle ?? 'No application submitted'}`
+                  : status === 'allotted' && res?.sharesAllotted
                     ? `${res.sharesAllotted} ${res.sharesAllotted === 1 ? 'share' : 'shares'} allotted to this PAN`
                     : chosenOption?.subtitle ?? 'No status recorded yet';
                 const displayIcon: keyof typeof Ionicons.glyphMap =
@@ -512,168 +564,67 @@ export default function AllotmentScreen() {
                       </Pressable>
                     </View>
 
-                    {/* Bottom: single clear allotment status box (expands picker on tap) */}
-                    {!isEditing ? (
+                    {/* Bottom: single clear allotment status box */}
+                    <View
+                      style={[
+                        styles.singleStatusFooter,
+                        { borderTopColor: colors.border },
+                      ]}
+                    >
                       <View
                         style={[
-                          styles.singleStatusFooter,
-                          { borderTopColor: colors.border },
+                          styles.singleStatusBar,
+                          {
+                            backgroundColor: statusTone.bg,
+                            borderColor:
+                              status === 'pending' ? colors.border : statusTone.border,
+                          },
                         ]}
                       >
-                        <View
-                          style={[
-                            styles.singleStatusBar,
-                            {
-                              backgroundColor: statusTone.bg,
-                              borderColor:
-                                status === 'pending' ? colors.border : statusTone.border,
-                            },
-                          ]}
-                        >
-                          <View style={styles.singleStatusLeft}>
-                            <View
-                              style={[
-                                styles.statusIconCircle,
-                                { backgroundColor: colors.surface },
-                              ]}
-                            >
-                              <Ionicons
-                                name={displayIcon}
-                                size={18}
-                                color={statusTone.fg}
-                              />
-                            </View>
-                            <View style={{ flex: 1, gap: 1 }}>
-                              <Text
-                                style={[
-                                  styles.singleStatusLabel,
-                                  { color: colors.textMuted },
-                                ]}
-                              >
-                                ALLOTMENT STATUS
-                              </Text>
-                              <Text
-                                style={[
-                                  styles.singleStatusText,
-                                  { color: statusTone.fg },
-                                ]}
-                                numberOfLines={1}
-                              >
-                                {statusMeta.label}
-                              </Text>
-                              <Text
-                                style={[
-                                  styles.singleStatusSub,
-                                  { color: colors.textSecondary },
-                                ]}
-                                numberOfLines={1}
-                              >
-                                {displaySubtitle}
-                              </Text>
-                            </View>
-                          </View>
-
-                          <Pressable
-                            onPress={() =>
-                              setEditingStatusIds((prev) => ({
-                                ...prev,
-                                [profile.id]: true,
-                              }))
-                            }
-                            hitSlop={8}
+                        <View style={styles.singleStatusLeft}>
+                          <View
                             style={[
-                              styles.changeStatusBtn,
-                              {
-                                backgroundColor: colors.surface,
-                                borderColor: colors.borderStrong,
-                              },
+                              styles.statusIconCircle,
+                              { backgroundColor: colors.surface },
                             ]}
                           >
                             <Ionicons
-                              name="create-outline"
-                              size={13}
-                              color={colors.text}
+                              name={displayIcon}
+                              size={18}
+                              color={statusTone.fg}
                             />
+                          </View>
+                          <View style={{ flex: 1, gap: 1 }}>
                             <Text
                               style={[
-                                styles.changeStatusText,
-                                { color: colors.text },
+                                styles.singleStatusLabel,
+                                { color: colors.textMuted },
                               ]}
                             >
-                              {status === 'pending' ? 'Set Status' : 'Change'}
+                              ALLOTMENT STATUS
                             </Text>
-                          </Pressable>
+                            <Text
+                              style={[
+                                styles.singleStatusText,
+                                { color: statusTone.fg },
+                              ]}
+                              numberOfLines={1}
+                            >
+                              {statusMeta.label}
+                            </Text>
+                            <Text
+                              style={[
+                                styles.singleStatusSub,
+                                { color: colors.textSecondary },
+                              ]}
+                              numberOfLines={1}
+                            >
+                              {displaySubtitle}
+                            </Text>
+                          </View>
                         </View>
                       </View>
-                    ) : (
-                      <View
-                        style={[
-                          styles.statusFooter,
-                          { borderTopColor: colors.border },
-                        ]}
-                      >
-                        <Text
-                          style={[
-                            styles.pickerHeading,
-                            { color: colors.textMuted },
-                          ]}
-                        >
-                          Select allotment status
-                        </Text>
-                        <View style={styles.pickerGrid}>
-                          {STATUS_OPTIONS.map((opt) => {
-                            const active = status === opt.id;
-                            const tone = getOptionColors(opt.id);
-                            return (
-                              <Pressable
-                                key={opt.id}
-                                onPress={() => {
-                                  setResult(selectedIpo.id, profile.id, opt.id);
-                                  setEditingStatusIds((prev) => ({
-                                    ...prev,
-                                    [profile.id]: false,
-                                  }));
-                                }}
-                                style={[
-                                  styles.statusOptionBtn,
-                                  {
-                                    backgroundColor: tone.bg,
-                                    borderColor: active ? tone.border : colors.border,
-                                    borderWidth: active ? 1.5 : 1,
-                                  },
-                                ]}
-                              >
-                                <Ionicons name={opt.icon} size={15} color={tone.fg} />
-                                <Text
-                                  style={[styles.statusOptionText, { color: tone.fg }]}
-                                  numberOfLines={1}
-                                >
-                                  {opt.shortLabel}
-                                </Text>
-                              </Pressable>
-                            );
-                          })}
-                        </View>
-                        <Pressable
-                          onPress={() =>
-                            setEditingStatusIds((prev) => ({
-                              ...prev,
-                              [profile.id]: false,
-                            }))
-                          }
-                          style={styles.cancelPickerBtn}
-                        >
-                          <Text
-                            style={[
-                              styles.cancelPickerText,
-                              { color: colors.textMuted },
-                            ]}
-                          >
-                            Cancel
-                          </Text>
-                        </Pressable>
-                      </View>
-                    )}
+                    </View>
                   </View>
                 );
               })}

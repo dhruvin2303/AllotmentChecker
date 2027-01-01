@@ -37,6 +37,13 @@ yarn-error.*
 # local backend user data
 data/
 
+# Python virtual environment and cache
+.venv/
+venv/
+allotment/
+__pycache__/
+*.pyc
+
 # typescript
 *.tsbuildinfo
 
